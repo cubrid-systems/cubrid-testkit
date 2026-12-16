@@ -219,8 +219,10 @@ func TestTheWholeTaskOverRealCases(t *testing.T) {
 		}
 	}
 
+	// Named after the build the run tested, which the test channel says is a
+	// 64-bit release build.
 	var v any
-	report := readFile(t, filepath.Join(dir, "test-shell.xml"))
+	report := readFile(t, filepath.Join(dir, "linux_shell_64bit_release.xml"))
 	if err := xml.Unmarshal([]byte(report), &v); err != nil {
 		t.Errorf("the report does not parse: %v\n%s", err, report)
 	}
@@ -238,6 +240,40 @@ func TestTheWholeTaskOverRealCases(t *testing.T) {
 	}
 	if !ch.asked(".CUBRID_SHELL_FM") {
 		t.Error("no snapshot or restore was requested")
+	}
+}
+
+// A continued run that finds every case already finished stops before it says
+// it continues, as CTP's does -- so the finished run's JUnit report is left as
+// it was. Reopening it would truncate it, and the run would end by naming an
+// empty report over the real one.
+func TestAContinuedRunWithNothingLeftKeepsTheReport(t *testing.T) {
+	scenario := t.TempDir()
+	writeCase(t, scenario, "passing", `echo " : OK passing" >> passing.result`)
+	body := "scenario=" + scenario + "\ntest_category=shell\ntestcase_retry_num=0\n"
+	req, home := request(t, body)
+	ch := &guardedChannel{inner: exec.NewLocal("")}
+	s := &Shell{Channels: func(*topology.Instance) (exec.Channel, exec.Channel, error) {
+		return ch, ch, nil
+	}}
+	if err := s.Run(t.Context(), req); err != nil {
+		t.Fatalf("the first run failed: %v", err)
+	}
+	report := filepath.Join(home, "result", "shell", "current_runtime_logs", "linux_shell_64bit_release.xml")
+	before := readFile(t, report)
+	if !strings.Contains(before, `tests="1"`) {
+		t.Fatalf("the first run's report does not hold its case:\n%s", before)
+	}
+
+	if err := os.WriteFile(req.ConfigPath, []byte(body+"test_continue_yn=true\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	again := runner.Request{Task: cli.Shell, Home: &conf.Home{Path: home}, ConfigPath: req.ConfigPath}
+	if err := s.Run(t.Context(), again); err != nil {
+		t.Fatalf("the continued run failed: %v", err)
+	}
+	if after := readFile(t, report); after != before {
+		t.Errorf("a continued run with nothing to do changed the report:\n%s", after)
 	}
 }
 

@@ -83,7 +83,7 @@ func aRun(t *testing.T, out *bytes.Buffer, names []string, answers map[string]st
 	}
 	rec, err := result.OpenSQL(result.SQLRun{
 		CTPHome: home, Type: "sql", Alias: "sql", Bits: "64",
-		Build: "11.5.0.0000-0000000", Scenario: scenario, Mode: "release",
+		Build: "11.5.0.0000-0000000", Scenario: scenario, BuildType: "release",
 		XMLSummary: true, Cases: cs.all, Answers: cs.answer, Out: out,
 	})
 	if err != nil {

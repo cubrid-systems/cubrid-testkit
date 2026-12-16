@@ -1,0 +1,28 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<testsuites tests="4" failures="1" errors="1" skipped="1" time="0.042">
+  <testsuite name="linux_sql_64bit_release" tests="4" failures="1" errors="1" skipped="1" time="0.042" timestamp="2025-12-16T00:00:00" hostname="goldenhost">
+    <properties>
+      <property name="ctp_version" value="0.9.2.003"/>
+      <property name="category" value="sql"/>
+      <property name="os" value="linux"/>
+      <property name="bits" value="64bit"/>
+      <property name="build_type" value="release"/>
+      <property name="cubrid_build" value="11.5.0.3297"/>
+    </properties>
+    <testcase classname="sql/_01/cases" name="sql/_01/cases/a.sql" file="cubrid-testcases/sql/_01/cases/a.sql" time="0.007"></testcase>
+    <testcase classname="sql/_01/cases" name="sql/_01/cases/b.sql" file="cubrid-testcases/sql/_01/cases/b.sql" time="0.008">
+      <failure message="unexpected result" type="UnexpectedResult"><![CDATA[[Query]
+select 1;
+[Diff]
+-1
++2
+]]></failure>
+    </testcase>
+    <testcase classname="sql/_01/cases" name="sql/_01/cases/c.sql" file="cubrid-testcases/sql/_01/cases/c.sql" time="0.009">
+      <error message="core file found" type="CoreDump"><![CDATA[core]]></error>
+    </testcase>
+    <testcase classname="sql/_01/cases" name="sql/_01/cases/d.sql" file="cubrid-testcases/sql/_01/cases/d.sql" time="0.000">
+      <skipped message="no answer file"></skipped>
+    </testcase>
+  </testsuite>
+</testsuites>

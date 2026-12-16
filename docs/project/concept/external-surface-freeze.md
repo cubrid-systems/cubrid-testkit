@@ -478,6 +478,22 @@ Bit=<32|64>bits            Elapse_time=<sec>        test_error=Y   ← core 시�
 
 `${CTP_HOME}/sql/log/cqt.log`, `test_<envId>.log`. 경로는 F1, 라인 포맷은 F2(§4 마커 포함 제약만).
 
+### 5-7. JUnit 보고서: **F1**, 실행마다 달라지는 값은 제외 *(2026-12-16 추가)*
+
+동결 당시(2026-04)에는 없던 파일이다. CUBRIDQA-1406(#769)이 sql 에 처음 넣었고, CUBRIDQA-1712(#798)와
+CUBRIDQA-1709(#797)가 shell 과 sql 의 writer 를 공통 writer 하나로 합치면서 이름과 내용을 바꿨다.
+
+| 러너 | 파일 이름 | 위치 |
+|---|---|---|
+| shell | `linux_<category>.xml` 로 열고, 끝나면 `linux_<category>_<bits>_<build type>.xml` 로 바꾼다. 이름은 `cubrid_rel` 에서 오고, 읽지 못하면 처음 이름을 유지한다. CTP 는 `cubrid_rel` 을 실행이 끝날 때 묻고 testkit 은 시작할 때 묻는데, 그 사이에 빌드는 바뀌지 않는다 | currentLogDir |
+| sql · medium | `linux_<category>_<bits>bit_<build type>.xml` | CQT 결과 디렉터리 |
+
+gha-ci 의 awk 는 이 파일을 줄 단위로 읽고(`name="` 와 결과 요소의 CDATA), CircleCI 는 `file` 속성으로 shell case 를
+나눈다. 그래서 요소와 속성의 이름, 속성 순서, 들여쓰기까지 CTP 와 같게 쓴다(`internal/junit`; 기준은 CTP 의 클래스가
+직접 쓴 `internal/junit/testdata/`). 실행마다 달라지는 `timestamp`, `time`, `hostname` 은 회귀 비교에서 가린다
+(shell 은 `evidence/normalize.sh`, sql 은 `TestTheRecordsAreCQTs`). shell 의 실패 본문에 들어가는 `Hostname:` 줄도
+`normalize.sh` 가 가린다. 컨테이너 안에서 실행한 CTP 는 컨테이너 id 를 hostname 으로 쓰기 때문이다.
+
 ---
 
 ## 6. 종료 코드 / 실행 상태

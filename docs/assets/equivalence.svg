@@ -73,7 +73,7 @@
 <!-- classified -->
 <rect x="548" y="232" width="308" height="112" rx="6" fill="#ffffff" stroke="#d1d5db" stroke-width="1"/>
 <text class="eye" x="564" y="252">THE OTHER FOUR ARE CLASSIFIED</text>
-<text class="m" x="564" y="272">feedback.log · test-shell.xml</text>
+<text class="m" x="564" y="272">feedback.log · linux_shell_*.xml</text>
 <text class="m" x="564" y="288">test_local.log</text>
 <text class="m" x="564" y="304">main_snapshot.properties</text>
 <text class="d" x="564" y="328">baseline.txt names what has been seen before</text>

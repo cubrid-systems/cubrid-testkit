@@ -25,7 +25,8 @@ import (
 //	feedback.log         one line per event, plus each case's result text
 //	test_status.data     the five counters, rewritten after every case
 //	current_task_id      the task id, which is always 0 without the scheduler
-//	test-<category>.xml  JUnit XML, for whatever reads it downstream
+//	linux_<category>_<bits>_<build type>.xml
+//	                     JUnit XML, for gha-ci and CircleCI; see report
 type File struct {
 	Category string
 	Out      io.Writer
@@ -44,7 +45,8 @@ type File struct {
 
 	mu    sync.Mutex
 	log   *os.File
-	xml   *junit
+	xml   *report
+	build Build
 	start time.Time
 	stats Stats
 }
@@ -75,14 +77,29 @@ func Open(dir, category string, out io.Writer, continueMode bool, msgID string) 
 	if err := f.openLog(); err != nil {
 		return nil, err
 	}
-
-	x, err := openJUnit(filepath.Join(dir, "test-"+category+".xml"), category)
-	if err != nil {
-		f.log.Close()
-		return nil, err
-	}
-	f.xml = x
 	return f, nil
+}
+
+// SetBuild says which build is under test, for the JUnit report. It has to come
+// before TaskStart or TaskContinue, which open the report.
+func (f *File) SetBuild(b Build) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	f.build = b
+}
+
+// openReport starts the JUnit report, as CTP's does when the task starts or
+// continues. A continued run starts it again: CTP truncates it too.
+func (f *File) openReport() {
+	if f.dir == "" || f.isolation || f.xml != nil {
+		return
+	}
+	r, err := openReport(f.dir, f.Category, f.build, f.start)
+	if err != nil {
+		fmt.Fprintf(os.Stderr, "Error creating XML file: %v\n", err)
+		return
+	}
+	f.xml = r
 }
 
 // OpenIsolation is Open for the isolation task.
@@ -159,6 +176,7 @@ func (f *File) TaskStart(string) {
 	// Java concatenated a null MsgID into the string, so a run without the
 	// scheduler says "is null" rather than trailing off.
 	f.println("[TASK START] Current Time is " + javaDate(time.Now()) + ", start MSG Id is " + orNull(f.MsgID))
+	f.openReport()
 }
 
 func (f *File) TaskContinue() {
@@ -169,6 +187,7 @@ func (f *File) TaskContinue() {
 		f.println("[Task Id] is 0")
 	}
 	f.println("[TASK CONTINUE] Current Time is " + javaDate(time.Now()))
+	f.openReport()
 }
 
 // TotalTestCase records the size of the run. A continued run already knows, and
@@ -194,7 +213,6 @@ func (f *File) TotalTestCase(total, macroSkipped, tempSkipped int) {
 	f.emit("The Number of Test Cases: %d (macro skipped: %d, bug skipped: %d)",
 		total, macroSkipped, tempSkipped)
 
-	f.xml.suiteStart(f.stats.Total, f.stats.Skip)
 	f.update()
 }
 
@@ -218,24 +236,34 @@ func (f *File) CaseStop(ev CaseStop) {
 				head = "[OK]"
 			}
 			f.stats.Success++
-			f.xml.testCase(ev.Case, ev.EnvID, ev.Elapsed, "", "", "")
+			if f.xml != nil {
+				f.xml.passed(ev)
+			}
 		} else {
 			head = "[NOK]: " + result.RetryFlag + " = " + strconv.Itoa(ev.RetryCount)
 			if f.isolation {
 				head = "[NOK]"
 			}
 			f.stats.Fail++
-			f.xml.testCase(ev.Case, ev.EnvID, ev.Elapsed, "failure", "Test failed", ev.ResultText)
+			if f.xml != nil {
+				f.xml.failed(ev)
+			}
 		}
 	case SkipTypeByMacro:
 		head = "[SKIP_BY_MACRO]"
-		f.xml.testCase(ev.Case, ev.EnvID, 0, "skipped", "Skipped by macro", "")
+		if f.xml != nil {
+			f.xml.skipped(ev, "Skipped by macro")
+		}
 	case SkipTypeByTemp:
 		head = "[SKIP_BY_BUG]"
-		f.xml.testCase(ev.Case, ev.EnvID, 0, "skipped", "Skipped by bug", "")
+		if f.xml != nil {
+			f.xml.skipped(ev, "Skipped by bug")
+		}
 	default:
 		head = "[UNKNOWN]"
-		f.xml.testCase(ev.Case, ev.EnvID, ev.Elapsed, "error", "Unknown test status", "")
+		if f.xml != nil {
+			f.xml.unknown(ev)
+		}
 	}
 
 	f.println(head+" "+ev.Case+" "+millis(ev.Elapsed)+" "+ev.EnvID, ev.ResultText, "")
@@ -243,11 +271,14 @@ func (f *File) CaseStop(ev CaseStop) {
 }
 
 // CaseStopRetry records an attempt that is going back into the queue. It is not a
-// verdict: the counters do not move and nothing reaches the XML, or a case that
-// eventually passed would be reported as a failure too.
+// verdict: the counters do not move, and in the XML a failed attempt is kept as
+// an earlier try of the case, written with the try that decides it.
 func (f *File) CaseStopRetry(ev CaseStop) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
+	if f.xml != nil {
+		f.xml.retried(ev)
+	}
 
 	head := "[NOK]: "
 	if ev.Success {
@@ -288,6 +319,24 @@ func (f *File) TaskStop() {
 	}
 	f.println("[TEST STOP] Current Time is "+javaDate(time.Now()),
 		"Elapse Time:"+millis(elapsed))
+
+	// The report is finished here, as CTP's finalizeXmlWriter does it at task
+	// stop: what packs the run directory after this must find it complete and
+	// named.
+	f.finishReport()
+}
+
+// finishReport completes the JUnit report, once.
+func (f *File) finishReport() error {
+	if f.xml == nil {
+		return nil
+	}
+	err := f.xml.close()
+	f.xml = nil
+	if err != nil {
+		fmt.Fprintf(os.Stderr, "Error writing XML file: %v\n", err)
+	}
+	return err
 }
 
 // Stats returns the counters as they stand.
@@ -297,17 +346,14 @@ func (f *File) Stats() Stats {
 	return f.stats
 }
 
-// Close finishes the XML and releases the log.
+// Close releases the log, and finishes the XML if TaskStop did not.
 func (f *File) Close() error {
 	f.mu.Lock()
 	defer f.mu.Unlock()
-	var firstErr error
-	if f.xml != nil {
-		if err := f.xml.close(); err != nil {
-			firstErr = err
-		}
-		f.xml = nil
-	}
+	// A run that ends before TaskStop -- it quit, or found nothing to run --
+	// still gets a finished report. CTP leaves its report unfinished then, as
+	// a document no parser reads; this is a deliberate difference.
+	firstErr := f.finishReport()
 	if f.log != nil {
 		if err := f.log.Close(); err != nil && firstErr == nil {
 			firstErr = err

@@ -12,12 +12,16 @@ import (
 	"sync"
 	"time"
 	"unicode/utf16"
+
+	"github.com/cubrid-systems/cubrid-testkit/internal/junit"
 )
 
 // The sql family's records: what CQT printed and wrote around each case, and
 // what run.sh added after it. The spec every byte here is held to is CQT's
 // source (CTP develop a1bec87), and it was checked by an independent emulator
 // against five real runs, byte for byte (docs/project/evidence/sql-baseline.md).
+// The JUnit report is held to CTP develop 01c8d8f6 instead, whose common writer
+// replaced the one a1bec87 had (writeJUnit).
 //
 // Where Java's collections leak into the bytes -- Hashtable iteration and a sort
 // whose comparator treats a null name as equal to everything -- they are
@@ -36,9 +40,10 @@ type SQLRun struct {
 	// Scenario is the corpus root exactly as CQT was given it, trailing slash
 	// included: every relative path in the records is measured from its length.
 	Scenario string
-	// Mode is "release" or "debug", the JUnit suite's last word; "" writes no
-	// report, as CQT does when cubrid_rel says neither.
-	Mode string
+	// BuildType is cubrid_rel's build type -- release, optdebug, coverage-debug
+	// -- the JUnit report's last word; "" writes no report, as CQT does when
+	// cubrid_rel names none.
+	BuildType string
 	// XMLSummary is need_xml_summary: summary.xml, main.info and the failure
 	// copies. AnswerInSummary is need_answer_in_summary. QueryPlanAll is
 	// System.xml's queryPlan.
@@ -100,6 +105,8 @@ type SQL struct {
 	cases map[string]*sqlCase
 	cat   *catNode
 	xml   *os.File
+	// started is when the cases began, the JUnit suite's timestamp.
+	started time.Time
 }
 
 type sqlCase struct {
@@ -281,6 +288,9 @@ func (s *SQL) Begin(startup []string) {
 		s.print(line + "\n")
 	}
 	s.print("---------------execute begin--------------------\n")
+	// The JUnit suite starts here, as ConsoleBO's suiteStart is taken just
+	// before it prints this line: after the server and the executors are up.
+	s.started = s.now()
 }
 
 // Say prints a line CQT printed while it ran: an executor's own output.
@@ -421,9 +431,12 @@ func (s *SQL) End() (SQLCounts, error) {
 	}
 	s.print("---------------execute end  --------------------\n")
 
-	if s.run.Mode != "" {
+	// A report that cannot be written costs the report and nothing else, as
+	// JunitXmlWriter swallows its own failures: the run's records and verdicts
+	// do not depend on it. Said on stderr, which no record is made from.
+	if s.run.BuildType != "" {
 		if err := s.writeJUnit(root); err != nil {
-			return SQLCounts{}, err
+			fmt.Fprintf(os.Stderr, "[JunitXmlWriter] write failed: %v\n", err)
 		}
 	}
 	if s.xml != nil {
@@ -928,18 +941,19 @@ func xmlText(s string) string {
 
 var junitAnchors = []string{"cubrid-testcases-private-ex", "cubrid-testcases-private", "cubrid-testcases"}
 
-// writeJUnit is JunitXmlWriter.write: every case that ran, walking the
-// summaries as makeSummary linked them.
+// writeJUnit is JunitXmlWriter.write as of CUBRIDQA-1712 and CUBRIDQA-1709
+// (cubrid-testtools #798, #797): every case of the run, walking the summaries
+// as makeSummary linked them, through CTP's common writer (internal/junit).
+//
+// The report is <os>_<category>_<bits>_<build type>.xml; before #797 it had no
+// build type. A case with no answer is skipped, one that left a core is an
+// error, and any other that did not pass is a failure, its text CQT's.
 func (s *SQL) writeJUnit(root *summary) error {
 	var cases []*sqlCase
 	var walk func(sm *summary)
 	walk = func(sm *summary) {
 		if sm.bottom {
-			for _, c := range sm.cases {
-				if c.ran {
-					cases = append(cases, c)
-				}
-			}
+			cases = append(cases, sm.cases...)
 			return
 		}
 		for _, ch := range sm.childSummaries() {
@@ -948,66 +962,63 @@ func (s *SQL) writeJUnit(root *summary) error {
 	}
 	walk(root)
 
-	target := "linux_" + s.run.Type + "_" + s.run.Bits + "bit"
-	suite := target + "_" + s.run.Mode
-	failures := 0
-	for _, c := range cases {
-		if !c.ok {
-			failures++
-		}
+	bits := s.run.Bits + "bit"
+	name := "linux_" + s.run.Type + "_" + bits + "_" + s.run.BuildType
+	suite := junit.NewSuite(name, s.started)
+	suite.Millis = s.now().Sub(s.started).Milliseconds()
+	suite.AddProperty("category", s.run.Type)
+	suite.AddProperty("os", "linux")
+	suite.AddProperty("bits", bits)
+	suite.AddProperty("build_type", s.run.BuildType)
+	// run.sh's dbversion and dbbuildnumber, only when both are there.
+	if !strings.HasPrefix(s.run.Build, ".") && !strings.HasSuffix(s.run.Build, ".") {
+		suite.AddProperty("cubrid_build", s.run.Build)
 	}
-	var b strings.Builder
-	b.WriteString(`<?xml version="1.0" encoding="UTF-8"?>` + "\n<testsuites>\n")
-	fmt.Fprintf(&b, `  <testsuite name="%s" tests="%d" failures="%d">`, xmlAttr(suite), len(cases), failures)
-	for _, c := range cases {
-		name, file := c.file, c.file
-		for _, anchor := range junitAnchors {
-			if i := strings.Index(c.file, "/"+anchor+"/"); i >= 0 {
-				name = c.file[i+len(anchor)+2:]
-				file = anchor + "/" + name
-				break
-			}
-		}
-		fmt.Fprintf(&b, "\n    <testcase classname=\"%s\" name=\"%s\" file=\"%s\" time=\"%d.%03d\">",
-			xmlAttr(suite), xmlAttr(name), xmlAttr(file), c.ms/1000, c.ms%1000)
-		if c.ok {
-			b.WriteString("</testcase>")
-			continue
-		}
-		b.WriteString("\n      <failure message=\"unexpected result\">")
-		if s.run.Failure != nil {
-			if payload := s.run.Failure(c.file); payload != "" {
-				// Written raw, "]]>" and all, because that is what CQT writes.
-				// It hands the text to XMLStreamWriter.writeCData, and JDK 8's
-				// writer does not break the one sequence a CDATA section cannot
-				// contain -- measured: writeCData("before ]]> after") comes out
-				// as <![CDATA[before ]]> after]]>, which ends the section early
-				// and leaves the report invalid XML.
-				//
-				// So a failing case whose output contains "]]>" produces a
-				// report no parser will read, in CTP and here alike. Splitting
-				// it (feedback/junit.go does, for shell's own report, which is
-				// not compared) would be a better report and a different file,
-				// and this one is compared byte for byte. It belongs upstream,
-				// in CQT (module-sql.md §6).
-				b.WriteString("<![CDATA[" + payload + "]]>")
-			}
-		}
-		b.WriteString("</failure>\n    </testcase>")
-	}
-	if len(cases) > 0 {
-		b.WriteString("\n  ")
-	}
-	b.WriteString("</testsuite>\n</testsuites>")
-	f, err := os.Create(filepath.Join(s.dir, target+".xml"))
+
+	x, err := junit.Create(filepath.Join(s.dir, name+".xml"), suite)
 	if err != nil {
 		return err
 	}
-	if _, err := f.WriteString(b.String()); err != nil {
-		f.Close()
+	for _, c := range cases {
+		if err := x.Add(s.junitCase(c)); err != nil {
+			x.Discard()
+			return err
+		}
+	}
+	if err := x.Close(); err != nil {
+		x.Discard() // JunitXmlWriter's discard(): no half-written report left behind
 		return err
 	}
-	return f.Close()
+	return nil
+}
+
+// junitCase is JunitXmlWriter.toCase. The name is the case relative to its
+// testcases repository, and file is that path under the repository's name; a
+// case outside any known repository keeps its full path for both.
+func (s *SQL) junitCase(c *sqlCase) junit.Case {
+	name, file := c.file, c.file
+	for _, anchor := range junitAnchors {
+		if i := strings.Index(c.file, "/"+anchor+"/"); i >= 0 {
+			name = c.file[i+len(anchor)+2:]
+			file = anchor + "/" + name
+			break
+		}
+	}
+	switch {
+	case !c.shouldRun:
+		return junit.SkippedCase(name, file, "no answer file")
+	case c.ok:
+		return junit.PassedCase(name, file, c.ms)
+	}
+	jc := junit.Case{Name: name, File: file, Millis: c.ms,
+		Result: junit.Failure, Message: "unexpected result", Type: "UnexpectedResult"}
+	if c.hasCore {
+		jc.Result, jc.Message, jc.Type = junit.Error, "core file found", "CoreDump"
+	}
+	if s.run.Failure != nil {
+		jc.Body = s.run.Failure(c.file)
+	}
+	return jc
 }
 
 // xmlAttr is the JDK stream writer's attribute escaping.

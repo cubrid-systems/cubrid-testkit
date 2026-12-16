@@ -378,9 +378,27 @@ func (s *Shell) Run(ctx context.Context, req runner.Request) error {
 		return err
 	}
 
-	if continueMode {
-		report.TaskContinue()
-	} else {
+	// The JUnit report says which build it tested, and is named after it once
+	// it is finished. CTP asks the first test node's cubrid_rel at the end and
+	// gives it a minute; the build does not change during a run, so it is asked
+	// here, with the same minute. A build that does not answer keeps the
+	// report's first name, as in CTP.
+	if b, ok := report.(interface{ SetBuild(feedback.Build) }); ok {
+		relCtx, cancel := context.WithTimeout(ctx, time.Minute)
+		rel, err := probeIn(relCtx, worker, "cubrid_rel")
+		cancel()
+		build := feedback.Build{ID: buildID, Bits: bits, Branch: cfg.GetOr("testcase_git_branch", "")}
+		if err == nil {
+			build.Rel = rel.Output()
+		}
+		b.SetBuild(build)
+	}
+
+	// A continued run reports that it continues only once it knows there is
+	// something left, as CTP's TestFactory does: otherwise it would open the
+	// report again -- truncating it -- and leave the finished run's report
+	// replaced by an empty one.
+	if !continueMode {
 		report.TaskStart(cfg.GetOr("cubrid_download_url", ""))
 	}
 
@@ -435,6 +453,9 @@ func (s *Shell) Run(ctx context.Context, req runner.Request) error {
 			fmt.Println("NO TEST CASE TO TEST!")
 		}
 		return nil
+	}
+	if continueMode {
+		report.TaskContinue()
 	}
 
 	report.TotalTestCase(len(cases), len(macroSkipped), len(tempSkipped))

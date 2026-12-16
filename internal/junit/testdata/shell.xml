@@ -1,0 +1,52 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<testsuites tests="9" failures="2" errors="3" skipped="1" time="3723.004">
+  <testsuite name="shell" tests="9" failures="2" errors="3" skipped="1" time="3723.004" timestamp="2025-12-16T00:00:00" hostname="goldenhost">
+    <properties>
+      <property name="ctp_version" value="0.9.2.003"/>
+      <property name="category" value="shell"/>
+      <property name="os" value="linux"/>
+      <property name="cubrid_build" value="11.5.0.3297-ce34603"/>
+      <property name="bits" value="64bits"/>
+      <property name="testcase_branch" value="develop"/>
+    </properties>
+    <testcase classname="shell/_01_a/cases" name="shell/_01_a/cases/ok.sh" file="/r/shell/_01_a/cases/ok.sh" time="1.234"></testcase>
+    <testcase classname="shell/_01_a/cases" name="shell/_01_a/cases/nok.sh" file="/r/shell/_01_a/cases/nok.sh" time="0.005">
+      <failure message="Test failed" type="TestFailure"><![CDATA[
+EnvIdentify: EnvId=local
+Hostname: h
+line one
+has ]]]]><![CDATA[> inside? and	tab
+]]></failure>
+    </testcase>
+    <testcase classname="shell/_01_a/cases" name="shell/_01_a/cases/hang.sh" file="/r/shell/_01_a/cases/hang.sh" time="720.000">
+      <error message="timeout" type="Timeout"><![CDATA[
+body
+]]></error>
+    </testcase>
+    <testcase classname="shell/_01_a/cases" name="shell/_01_a/cases/core.sh" file="/r/shell/_01_a/cases/core.sh" time="0.099">
+      <error message="core file or fatal error found" type="CoreDump"></error>
+    </testcase>
+    <testcase classname="shell/_02_b/cases" name="shell/_02_b/cases/skip.sh" file="/r/shell/_02_b/cases/skip.sh" time="0.000">
+      <skipped message="Skipped by macro"></skipped>
+    </testcase>
+    <testcase classname="shell/_02_b/cases" name="shell/_02_b/cases/odd.sh" file="/r/shell/_02_b/cases/odd.sh" time="0.000">
+      <error message="Unknown test status" type="UnknownStatus"></error>
+    </testcase>
+    <testcase classname="shell/_03_c/cases" name="shell/_03_c/cases/flaky.sh" file="/r/shell/_03_c/cases/flaky.sh" time="0.010">
+      <flakyFailure message="Test failed" type="TestFailure">
+        <stackTrace><![CDATA[first try]]></stackTrace>
+      </flakyFailure>
+      <flakyError message="timeout" type="Timeout">
+        <stackTrace></stackTrace>
+      </flakyError>
+    </testcase>
+    <testcase classname="shell/_03_c/cases" name="shell/_03_c/cases/broken.sh" file="/r/shell/_03_c/cases/broken.sh" time="0.020">
+      <failure message="Test failed" type="TestFailure"><![CDATA[last try]]></failure>
+      <rerunFailure message="Test failed" type="TestFailure">
+        <stackTrace><![CDATA[first try]]></stackTrace>
+      </rerunFailure>
+    </testcase>
+    <testcase classname="noslash.sh" name="noslash.sh" file="a&amp;b&lt;c&gt;d&quot;e'f	g
+h.sh" time="0.001"></testcase>
+  </testsuite>
+</testsuites>

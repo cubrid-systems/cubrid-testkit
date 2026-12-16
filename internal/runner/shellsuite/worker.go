@@ -392,7 +392,7 @@ func (w *Worker) finish(ticket dispatch.Ticket, v Verdict, console string, elaps
 }
 
 // consoleBanner separates a failing case's result lines from the console output
-// appended after them. It is F1: it goes into feedback.log and test-shell.xml.
+// appended after them. It is F1: it goes into feedback.log and the JUnit report.
 const consoleBanner = "============================= CONSOLE OUTPUT ============================="
 
 // resultText is what feedback receives: the result items, and for a case that

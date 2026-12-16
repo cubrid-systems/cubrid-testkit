@@ -22,6 +22,7 @@ import (
 	"github.com/cubrid-systems/cubrid-testkit/internal/contain"
 	"github.com/cubrid-systems/cubrid-testkit/internal/dispatch"
 	"github.com/cubrid-systems/cubrid-testkit/internal/exec"
+	"github.com/cubrid-systems/cubrid-testkit/internal/junit"
 	"github.com/cubrid-systems/cubrid-testkit/internal/patch"
 	"github.com/cubrid-systems/cubrid-testkit/internal/result"
 	"github.com/cubrid-systems/cubrid-testkit/internal/runner"
@@ -233,7 +234,7 @@ func (s *SQL) Run(ctx context.Context, req runner.Request) error {
 		Bits:            e.bits,
 		Build:           build(req.Home, st.ctpHome),
 		Scenario:        st.scenario,
-		Mode:            junitMode(rel.Output()),
+		BuildType:       buildType(rel.Output()),
 		XMLSummary:      cfg.xmlSummary,
 		AnswerInSummary: cfg.answerInSummary,
 		QueryPlanAll:    cfg.queryPlanAll,
@@ -658,14 +659,10 @@ func build(home *conf.Home, ctpHome string) string {
 	return strings.TrimSpace(props.GetOr("dbversion", "")) + "." + strings.TrimSpace(props.GetOr("dbbuildnumber", ""))
 }
 
-// junitMode is JunitXmlWriter's last word for the suite: debug or release, from
-// cubrid_rel; neither means no report.
-func junitMode(rel string) string {
-	switch l := strings.ToLower(rel); {
-	case strings.Contains(l, "debug"):
-		return "debug"
-	case strings.Contains(l, "release"):
-		return "release"
-	}
-	return ""
+// buildType is JunitXmlWriter's last word for the report: the build type
+// cubrid_rel names (CUBRIDQA-1709). None means no report, as CQT's writer fails
+// and writes nothing.
+func buildType(rel string) string {
+	_, t, _ := junit.ParseCubridRel(rel)
+	return t
 }

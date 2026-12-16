@@ -5,6 +5,7 @@ import (
 	"encoding/xml"
 	"os"
 	"path/filepath"
+	"regexp"
 	"strings"
 	"testing"
 	"time"
@@ -201,7 +202,7 @@ func TestTheReportIsWellFormedJUnit(t *testing.T) {
 	f.TaskStop()
 	f.Close()
 
-	body := read(t, dir, "test-shell.xml")
+	body := read(t, dir, "linux_shell.xml")
 
 	var suites struct {
 		Suites []struct {
@@ -244,16 +245,128 @@ func TestTheReportIsWellFormedJUnit(t *testing.T) {
 	if s.Cases[2].Skipped == nil {
 		t.Errorf("the skipped case has no skipped element:\n%s", body)
 	}
-	if want := "https://github.com/CUBRID/cubrid-testcases-private-ex/blob/develop/shell/a/cases/a.sh"; s.Cases[0].Classname != want {
+	// The case's directory, since #798; it was a GitHub link.
+	if want := "shell/a/cases"; s.Cases[0].Classname != want {
 		t.Errorf("classname = %q, want %q", s.Cases[0].Classname, want)
 	}
 }
 
-// CTP's resumed runs produced a broken report: writeTestSuiteStart was reached
-// only from setTotalTestCase, which returns early in continue mode, so no
-// <testsuite> was ever opened -- and then the close wrote one end element too
-// many, threw, and skipped its own flush. Opening the suite on first use makes
-// both modes produce a document that parses.
+// The report is named after the tested build once it is finished (#797), and
+// says which build that was.
+func TestTheReportIsNamedAfterTheTestedBuild(t *testing.T) {
+	f, dir, _ := open(t, false)
+	f.SetBuild(Build{ID: "11.5.0.3297-ce34603", Bits: "64bits", Branch: "develop",
+		Rel: "CUBRID 11.5.0 (11.5.0.3297-ce34603) (64bit optdebug build for Linux) (Dec 15 2026)"})
+	f.TaskStart("")
+	f.TotalTestCase(1, 0, 0)
+	f.CaseStop(pass("shell/a/cases/a.sh"))
+	f.TaskStop()
+	f.Close()
+
+	if _, err := os.Stat(filepath.Join(dir, "linux_shell.xml")); !os.IsNotExist(err) {
+		t.Errorf("the report kept the name it opened with: %v", err)
+	}
+	body := read(t, dir, "linux_shell_64bit_optdebug.xml")
+	for _, want := range []string{
+		`<property name="ctp_version" value="0.9.2.003"/>`,
+		`<property name="cubrid_build" value="11.5.0.3297-ce34603"/>`,
+		`<property name="bits" value="64bits"/>`,
+		`<property name="testcase_branch" value="develop"/>`,
+		`<testsuites tests="1" failures="0" errors="0" skipped="0" time="`,
+	} {
+		if !strings.Contains(body, want) {
+			t.Errorf("the report has no %s:\n%s", want, body)
+		}
+	}
+}
+
+// The report is finished when the task stops, not when the backend is closed:
+// the run directory is packed in between, and the archive must hold the
+// report complete and under its final name.
+func TestTheReportIsFinishedWhenTheTaskStops(t *testing.T) {
+	f, dir, _ := open(t, false)
+	f.SetBuild(Build{Rel: "CUBRID 11.5.0 (11.5.0.1-abc) (64bit release build for Linux) (x)"})
+	f.TaskStart("")
+	f.TotalTestCase(1, 0, 0)
+	f.CaseStop(pass("shell/a/cases/a.sh"))
+	f.TaskStop() // and no Close yet
+
+	body := read(t, dir, "linux_shell_64bit_release.xml")
+	if !strings.HasSuffix(body, "</testsuites>") || !strings.Contains(body, `<testsuites tests="1"`) {
+		t.Errorf("the report is not finished at task stop:\n%s", body)
+	}
+}
+
+// A timeout and a core are errors, of their own types; anything else that
+// failed is a failure.
+func TestAFailureSaysWhatKindItWas(t *testing.T) {
+	f, dir, _ := open(t, false)
+	f.TaskStart("")
+	f.TotalTestCase(3, 0, 0)
+	hung := fail("shell/a/cases/hung.sh", 0)
+	hung.TimedOut = true
+	core := fail("shell/a/cases/core.sh", 0)
+	core.HasCore, core.TimedOut = true, true
+	f.CaseStop(hung)
+	f.CaseStop(core)
+	f.CaseStop(fail("shell/a/cases/nok.sh", 0))
+	f.Close()
+
+	body := read(t, dir, "linux_shell.xml")
+	for _, want := range []string{
+		`<error message="timeout" type="Timeout">`,
+		`<error message="core file or fatal error found" type="CoreDump">`,
+		`<failure message="Test failed" type="TestFailure">`,
+		`failures="1" errors="2"`,
+	} {
+		if !strings.Contains(body, want) {
+			t.Errorf("the report has no %s:\n%s", want, body)
+		}
+	}
+}
+
+// A retried case is one testcase: the try that decided it, with the earlier
+// failed tries inside it in try order -- flaky when it passed in the end, rerun
+// when it did not. It is written only once all its tries are in, whichever
+// order they arrive in.
+func TestARetriedCaseKeepsItsEarlierTries(t *testing.T) {
+	f, dir, _ := open(t, false)
+	f.TaskStart("")
+	f.TotalTestCase(2, 0, 0)
+
+	f.CaseStopRetry(fail("shell/a/cases/flaky.sh", 0))
+	f.CaseStopRetry(fail("shell/a/cases/flaky.sh", 1))
+	final := pass("shell/a/cases/flaky.sh")
+	final.RetryCount = 2
+	f.CaseStop(final)
+
+	// The last try of this one reports before its first.
+	f.CaseStop(fail("shell/a/cases/broken.sh", 1))
+	if body := read(t, dir, "linux_shell.xml"); strings.Contains(body, "broken.sh") {
+		t.Errorf("a case was written before its earlier try arrived:\n%s", body)
+	}
+	f.CaseStopRetry(fail("shell/a/cases/broken.sh", 0))
+	f.Close()
+
+	body := read(t, dir, "linux_shell.xml")
+	if n := strings.Count(body, "<testcase "); n != 2 {
+		t.Errorf("got %d testcases, want 2:\n%s", n, body)
+	}
+	if n := strings.Count(body, "<flakyFailure "); n != 2 {
+		t.Errorf("got %d flakyFailure, want 2:\n%s", n, body)
+	}
+	if !strings.Contains(body, "<rerunFailure ") {
+		t.Errorf("the failed case has no rerunFailure:\n%s", body)
+	}
+	if !strings.Contains(body, `tests="2" failures="1" errors="0"`) {
+		t.Errorf("the counts are not two cases, one failed:\n%s", body)
+	}
+}
+
+// CTP's resumed runs used to produce a broken report: writeTestSuiteStart was
+// reached only from setTotalTestCase, which returns early in continue mode, so
+// no <testsuite> was ever opened. Since #798 CTP opens the report when the task
+// continues, and so does this.
 func TestAResumedRunStillProducesAParseableReport(t *testing.T) {
 	f, dir, _ := open(t, true)
 	f.TaskContinue()
@@ -262,7 +375,7 @@ func TestAResumedRunStillProducesAParseableReport(t *testing.T) {
 	f.TaskStop()
 	f.Close()
 
-	body := read(t, dir, "test-shell.xml")
+	body := read(t, dir, "linux_shell.xml")
 	var v any
 	if err := xml.Unmarshal([]byte(body), &v); err != nil {
 		t.Fatalf("a resumed run's report does not parse: %v\n%s", err, body)
@@ -282,7 +395,7 @@ func TestCaseOutputCannotBreakOutOfTheCDATASection(t *testing.T) {
 	})
 	f.Close()
 
-	body := read(t, dir, "test-shell.xml")
+	body := read(t, dir, "linux_shell.xml")
 	var v any
 	if err := xml.Unmarshal([]byte(body), &v); err != nil {
 		t.Fatalf("hostile case output broke the report: %v\n%s", err, body)
@@ -308,5 +421,105 @@ func TestConsoleWritesNoFiles(t *testing.T) {
 
 	if !strings.Contains(out.String(), "Test Category:unittest") {
 		t.Errorf("the console lines are missing:\n%s", out.String())
+	}
+}
+
+// The whole report a run produces, byte for byte, with only the suite's time
+// and timestamp masked. Every try carries its own text, so which try became
+// the case, the order of the earlier ones, the property order and each
+// element's message and type are all visible.
+func TestARunsWholeReport(t *testing.T) {
+	t.Setenv("HOSTNAME", "h1")
+	f, dir, _ := open(t, false)
+	f.SetBuild(Build{ID: "11.5.0.1-abc", Bits: "64bits", Branch: "develop"})
+	f.TaskStart("")
+	f.TotalTestCase(6, 1, 1)
+
+	try := func(name string, retry int, text string) CaseStop {
+		return CaseStop{Case: "/r/shell/a/cases/" + name, EnvID: "EnvId=env1[host]",
+			Elapsed: 2 * time.Second, ResultText: text, RetryCount: retry}
+	}
+	f.CaseStop(pass("/r/shell/a/cases/a.sh"))
+	f.CaseStop(CaseStop{Case: "/r/shell/a/cases/m.sh", SkipType: SkipTypeByMacro})
+	f.CaseStop(CaseStop{Case: "/r/shell/a/cases/b.sh", SkipType: SkipTypeByTemp})
+
+	f.CaseStopRetry(try("flaky.sh", 0, "first"))
+	second := try("flaky.sh", 1, "second")
+	second.TimedOut = true
+	f.CaseStopRetry(second)
+	final := pass("/r/shell/a/cases/flaky.sh")
+	final.RetryCount = 2
+	f.CaseStop(final)
+
+	f.CaseStop(try("broken.sh", 1, "last")) // before its earlier try
+	f.CaseStopRetry(try("broken.sh", 0, "early"))
+
+	core := try("core.sh", 0, "core")
+	core.HasCore = true
+	f.CaseStop(core)
+	f.TaskStop()
+
+	text := func(s string) string { return "<![CDATA[\nEnvIdentify: EnvId=env1[host]\nHostname: h1\n" + s + "\n]]>" }
+	want := `<?xml version="1.0" encoding="UTF-8"?>
+<testsuites tests="6" failures="1" errors="1" skipped="2" time="-">
+  <testsuite name="shell" tests="6" failures="1" errors="1" skipped="2" time="-" timestamp="-" hostname="h1">
+    <properties>
+      <property name="ctp_version" value="0.9.2.003"/>
+      <property name="category" value="shell"/>
+      <property name="os" value="linux"/>
+      <property name="cubrid_build" value="11.5.0.1-abc"/>
+      <property name="bits" value="64bits"/>
+      <property name="testcase_branch" value="develop"/>
+    </properties>
+    <testcase classname="shell/a/cases" name="shell/a/cases/a.sh" file="/r/shell/a/cases/a.sh" time="1.500"></testcase>
+    <testcase classname="shell/a/cases" name="shell/a/cases/m.sh" file="/r/shell/a/cases/m.sh" time="0.000">
+      <skipped message="Skipped by macro"></skipped>
+    </testcase>
+    <testcase classname="shell/a/cases" name="shell/a/cases/b.sh" file="/r/shell/a/cases/b.sh" time="0.000">
+      <skipped message="Skipped by bug"></skipped>
+    </testcase>
+    <testcase classname="shell/a/cases" name="shell/a/cases/flaky.sh" file="/r/shell/a/cases/flaky.sh" time="1.500">
+      <flakyFailure message="Test failed" type="TestFailure">
+        <stackTrace>` + text("first") + `</stackTrace>
+      </flakyFailure>
+      <flakyError message="timeout" type="Timeout">
+        <stackTrace>` + text("second") + `</stackTrace>
+      </flakyError>
+    </testcase>
+    <testcase classname="shell/a/cases" name="shell/a/cases/broken.sh" file="/r/shell/a/cases/broken.sh" time="2.000">
+      <failure message="Test failed" type="TestFailure">` + text("last") + `</failure>
+      <rerunFailure message="Test failed" type="TestFailure">
+        <stackTrace>` + text("early") + `</stackTrace>
+      </rerunFailure>
+    </testcase>
+    <testcase classname="shell/a/cases" name="shell/a/cases/core.sh" file="/r/shell/a/cases/core.sh" time="2.000">
+      <error message="core file or fatal error found" type="CoreDump">` + text("core") + `</error>
+    </testcase>
+  </testsuite>
+</testsuites>`
+	got := regexp.MustCompile(`(<testsuites?[^>]*?) time="[0-9.]+"`).ReplaceAllString(read(t, dir, "linux_shell.xml"), `$1 time="-"`)
+	got = regexp.MustCompile(`timestamp="[^"]*"`).ReplaceAllString(got, `timestamp="-"`)
+	if got != want {
+		t.Errorf("the report:\n%s\nwant:\n%s", got, want)
+	}
+}
+
+// HOSTNAME as Java's concatenation reads it: "null" when it is not set, and
+// the value, empty or not, when it is.
+func TestTheBodySaysTheHostAsJavaWould(t *testing.T) {
+	r := &report{category: "shell"}
+	ev := CaseStop{Case: "/r/shell/a/cases/x.sh", EnvID: "e", ResultText: "nok"}
+	t.Setenv("HOSTNAME", "")
+	if b := r.failedRun(ev).Body; !strings.Contains(b, "\nHostname: \n") {
+		t.Errorf("an empty HOSTNAME: %q", b)
+	}
+	os.Unsetenv("HOSTNAME")
+	if b := r.failedRun(ev).Body; !strings.Contains(b, "\nHostname: null\n") {
+		t.Errorf("no HOSTNAME: %q", b)
+	}
+	// A result Java's trim() empties has no body.
+	ev.ResultText = " \x01 "
+	if b := r.failedRun(ev).Body; b != "" {
+		t.Errorf("a result of only control characters got a body: %q", b)
 	}
 }

@@ -53,11 +53,6 @@ ld-library-path	*	LD_LIBRARY_PATH=
 # other, because the directory was empty on one of them.
 empty-glob	*	^\+ rm -rf .*/CUBRID/log
 
-# CTP writes a passing case as <testcase ...></testcase> and this writes
-# <testcase .../>. Same document, different serialisation; the file is F2 and
-# matching IndentingXMLStreamWriter's whitespace would reproduce an accident.
-xml-serialisation	*	^[[:space:]]*</?testcase
-
 # CTP's snapshot is the configuration merged with System.getProperties(), so it
 # carries java.version, awt.toolkit and fifty more. A Go program has none.
 jvm-properties	<	^(java|sun|awt|user|os|file|path|line|jdk)\.

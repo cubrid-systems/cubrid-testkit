@@ -49,12 +49,20 @@ time, so every later check found nothing running and returned. CTP keeps
 resolving every three seconds until the case ends (`TestMonitor.resolveTimeout`
 leaves `test.startTime` alone). A plain parity defect, and fixed as one.
 
+> *2026-12-16:* CTP no longer does this. Since CUBRIDQA-1402 (#771) it resolves a timeout once and
+> repeats only a sweep that failed, and the runner follows it
+> ([`ctp-develop-since-baseline.md`](ctp-develop-since-baseline.md) §1).
+
 **(b) A sweep that does not free the case blocks the run for ever.** CTP has no
 escalation either — it resets the processes and trusts the case to come back —
 so this is not a divergence. It is a shared assumption that held until it did
 not. The runner now ends the case's process group after a grace period, which is
 a deviation admitted because the gate cannot be reached without it: one case in
 3,452 behaving this way stops the run, and ADR-013 needs a run that finishes.
+
+> *2026-12-16:* CTP has since added both: it kills the case's process tree before the sweep
+> (CUBRIDQA-1599, #780), and ends the case's SSH read 300 seconds after its timeout (#771). The
+> runner kills the tree the same way; the escalation stays as its last resort.
 
 **(c) Cancelling reached the shell and nothing below it.** Ending a case means
 ending what the case started. Local commands now run in a process group of their

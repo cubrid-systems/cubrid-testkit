@@ -57,7 +57,7 @@
 | `run_shell.sh` 가 실패해도 0 반환 | **고침** | `System.exit(0)` 무조건. `QUIT(NOK)` 를 찍고도 0. `run_shell.sh ... && ...` 가 통과한다 |
 | 빌드 id 가 버전을 넘어감 | **고침** | 커밋 접미사가 없으면 다음 `)` 까지 집어서 `11.2.0.0000) (64bit release build for linux_gnu` 가 build id 가 된다. `main_snapshot.properties` 와 모든 케이스 환경에 들어간다 |
 | `dos2unix` 필수 명령 | **뺌** | Windows 용이고 Windows 는 범위 밖. shell 코퍼스의 `.answer` 51개 중 CRLF 를 가진 것 0개 |
-| JVM sweep 구문 오류 | **고치되 격리와 함께** | 버그는 맞지만 단독으로 고치면 파괴 범위가 넓어진다. **B-T2(namespace 격리)의 범위 안에서** 고친다 — §11-23, `beyond-axis.md` |
+| JVM sweep 구문 오류 | **고치되 격리와 함께** | 버그는 맞지만 단독으로 고치면 파괴 범위가 넓어진다. **B-T2(namespace 격리)의 범위 안에서** 고친다 — §11-23, `beyond-axis.md`. *2026-12-16: CTP 는 CUBRIDQA-1402(#771)에서 조건 없이 고쳤다. testkit 은 격리된 실행에서만 고치므로, 격리하지 않은 실행은 이제 의도적으로 CTP 와 다르다. 근거는 `evidence/ctp-develop-since-baseline.md` §1 의 4번 행에 있다* |
 | `TEST_BUIILD_ID` 오타 | 재현 | 무해하고 읽는 곳이 없다 |
 
 ---
@@ -787,7 +787,7 @@ CTP 내부에서는 **어디서도 호출되지 않는다**. 외부 CI/수동 �
 | 11-20 | `run_shell.sh --config` 가 죽어 있다 | §1-4 — 재현할지 되살릴지 | Phase 3 |
 | 11-21 | `run_shell.sh` 의 `STOP` 파일 | §1-4 — 명세에 없던 제어 표면 | Phase 3 |
 | 11-22 | ~~`run_shell.sh` 가 실패해도 0 을 반환한다~~ | **해소 (2026-09-03)** — 명백한 버그로 판정, 축 T 에서 고친다 | 완료 |
-| 11-23 | ~~JVM sweep 구문 오류를 고칠 것인가~~ | **해소 (2026-09-03)** — 고친다. 단 **B-T2 격리와 함께** 낸다. 마이그레이션이 끝나면 CTP 의 JVM 이 사라지므로 `com.navercorp.cubridqa` 필터가 아무것도 안 거르게 되고, 고쳐진 sweep 은 *시간이 갈수록 더* 파괴적이 된다 | 완료 |
+| 11-23 | ~~JVM sweep 구문 오류를 고칠 것인가~~ | **해소 (2026-09-03)** — 고친다. 단 **B-T2 격리와 함께** 낸다. 마이그레이션이 끝나면 CTP 의 JVM 이 사라지므로 `com.navercorp.cubridqa` 필터가 아무것도 안 거르게 되고, 고쳐진 sweep 은 *시간이 갈수록 더* 파괴적이 된다. **2026-12-16 구현**: 격리된 실행(`KillScript(_, true)`)에서만 고친 형태를 쓴다. CTP 는 #771 에서 조건 없이 고쳤다 | 완료 |
 | 11-24 | `.answer_cci`(2,119) · `.answer_win`(59) · charset 변형을 **읽는 코드가 CTP 에 없다** | `analysis/sql/io-contract.md` — 누가 고르는지 확인 | Phase 4 |
 
 ### 11-2 상세 — 마커별 실제 소비자 *(2026-09-02 조사)*

@@ -170,7 +170,7 @@ what they have in common is that nothing depended on them and so nothing complai
 
 | | |
 |---|---|
-| **The kill script's JVM sweep has never killed a JVM.** `if [ $isExistPid -eq 0]` has no space before the bracket, so the test is a shell syntax error, the branch is never taken, and the list it builds is always empty. Every CTP run prints two `[: missing ']'` lines into the worker log and moves on | `Constants.createLinKillScripts` |
+| **The kill script's JVM sweep has never killed a JVM.** `if [ $isExistPid -eq 0]` has no space before the bracket, so the test is a shell syntax error, the branch is never taken, and the list it builds is always empty. Every CTP run prints two `[: missing ']'` lines into the worker log and moves on. *CTP repaired it in CUBRIDQA-1402 (#771); see `ctp-develop-since-baseline.md`* | `Constants.createLinKillScripts` |
 | **`TEST_BUIILD_ID` has no readers.** Every case runs with it exported, and `grep` across both case repositories finds no use of either spelling | `Test.addSshInfoScript` |
 
 Both are kept exactly as they are. Repairing the first would start killing JVMs on
@@ -178,6 +178,10 @@ machines where nothing has killed one in years -- a behaviour change disguised a
 typo fix -- and removing the second changes what cases can see for no gain. They are
 recorded so that the next person to notice them does not have to work out, again,
 whether they matter.
+
+*2026-12-16:* the first is no longer kept as it was. CTP repaired it upstream (CUBRIDQA-1402,
+#771), and a contained run now has the repaired line, as freeze §11-23 decided; an uncontained run
+keeps the old one, for the reason above (`ctp-develop-since-baseline.md` §1).
 
 **What this method catches:** nothing anyone was looking for. It is the residue of
 porting line by line: code that runs but does not work, and code that works but does

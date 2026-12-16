@@ -1108,15 +1108,25 @@ func (s *Shell) oneWorker(ctx context.Context, machine *topology.Instance,
 		ReserveDisk:    cfg.GetOr("reserve_disk_space_size", "2G"),
 	}
 
+	// The monitor is waited for, not only stopped: it writes to the result
+	// directory, and a write after the sink has closed would reopen the monitor
+	// log and truncate it.
 	monitorCtx, stopMonitor := context.WithCancel(ctx)
-	defer stopMonitor()
-	go (&Monitor{
-		Worker:    w,
-		Channel:   monitorCh,
-		Timeout:   time.Duration(cfg.Int("testcase_timeout_in_secs", 0)) * time.Second,
-		Local:     local,
-		Contained: contain.Active(),
-	}).Watch(monitorCtx)
+	monitorDone := make(chan struct{})
+	defer func() {
+		stopMonitor()
+		<-monitorDone
+	}()
+	go func() {
+		defer close(monitorDone)
+		(&Monitor{
+			Worker:    w,
+			Channel:   monitorCh,
+			Timeout:   time.Duration(cfg.Int("testcase_timeout_in_secs", 0)) * time.Second,
+			Local:     local,
+			Contained: contain.Active(),
+		}).Watch(monitorCtx)
+	}()
 
 	return w.Run(ctx)
 }

@@ -53,7 +53,7 @@
 <rect x="520" y="88" width="336" height="112" rx="6" fill="#ffffff" stroke="#d1d5db" stroke-width="1"/>
 <text class="eye" x="536" y="108">RESULT FILES — FROZEN</text>
 <text class="m" x="536" y="132">dispatch_tc_ALL.txt · test_status.data</text>
-<text class="m" x="536" y="148">feedback.log · test-shell.xml · …</text>
+<text class="m" x="536" y="148">feedback.log · linux_shell_*.xml · …</text>
 <text class="name" x="536" y="172">the same bytes CTP wrote</text>
 <text class="d" x="536" y="188">six of them held to zero against CTP</text>
 

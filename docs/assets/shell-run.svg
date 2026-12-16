@@ -75,7 +75,7 @@
 <rect class="strict" x="540" y="248" width="200" height="24" rx="4"/><text class="mb" x="548" y="264">dispatch_tc_FIN_local.txt</text>
 <rect class="loose" x="540" y="280" width="104" height="24" rx="4"/><text class="m" x="548" y="296">feedback.log</text>
 
-<rect class="loose" x="712" y="216" width="120" height="24" rx="4"/><text class="m" x="720" y="232">test-shell.xml</text>
+<rect class="loose" x="712" y="216" width="144" height="24" rx="4"/><text class="m" x="720" y="232">linux_shell_*.xml</text>
 
 <!-- legend -->
 <line x1="24" y1="324" x2="856" y2="324" stroke="#e5e7eb" stroke-width="1"/>

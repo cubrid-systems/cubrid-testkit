@@ -87,7 +87,7 @@ $CTP_HOME/sql/result/y2026/m9/schedule_linux_sql_64bit_<ddHHmmss><rnd>_<build>/
 ├── main.info              집계, 빌드, 머신
 ├── summary.info           같은 것의 XStream 트리
 ├── summary.xml            모든 케이스, 그 답, 소요시간, 판정
-├── linux_sql_64bit.xml    JUnit 리포트
+├── linux_sql_64bit_<build type>.xml    JUnit 리포트. 이름은 cubrid_rel 이 알려 주는 빌드 타입으로 끝난다
 └── sql/…/summary_info     디렉터리마다: 합계, 그리고 케이스마다 한 줄
 ```
 

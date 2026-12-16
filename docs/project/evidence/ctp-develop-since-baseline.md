@@ -21,13 +21,27 @@
 | 2 | **A timeout is resolved once.** One sweep, one feedback entry, and `[RESOLVE] <t> timeout detected ...` in `monitor_<envId>.log`. A sweep that fails is tried again on the next poll (#771) | swept and reported every three seconds for as long as the case ran, which was CTP's behaviour until #771 | **done** — `Monitor.resolve` |
 | 3 | **The case's process tree goes before the sweep.** The seeds are processes whose whole argv is `sh <case>.sh` under a wrapper sitting in the case directory; descendants by ppid; `KILL TESTCASE TREE (<case>):<pids>` in the monitor log (CUBRIDQA-1599, #780) | only the sweep, then the process group two minutes later | **done** — `KillCaseScript`. The two-minute escalation stays as the last resort; CTP's is an SSH read deadline 300 seconds after the timeout. Three departures, all in testkit's favour and none visible in a result file: the directory is compared physically (`pwd -P`), so a symlinked scenario path still matches; an empty directory or parent selects nothing; and the worker does not start its next case until the monitor's sweep has finished, because killing the case first frees the worker while the sweep has still to run. CTP has none of the three |
 | 4 | **The JVM sweep is repaired.** `[ $isExistPid -eq 0]` becomes `[ $isExistPid -eq 0 ]`, so CTP now kills every JVM but its own (#771) | kept broken on purpose | **done when contained**, by the decision in freeze §11-23. Uncontained it stays broken: a run of this runner has no CTP JVM to spare, so the repaired sweep would kill every JVM the user owns. This is now a deliberate difference from CTP |
-| 5 | **The shell JUnit report is renamed and filled in.** `test-<category>.xml` becomes `<os>_<category>.xml`, renamed at the end to `<os>_<category>_<bits>_<build type>.xml` from `cubrid_rel`. `<testsuite>` carries tests, failures, errors, skipped, time, timestamp in GMT, hostname and `<properties>`; `classname` is the case's directory; a timeout is `<error type="Timeout">`, a core `<error type="CoreDump">`; earlier tries of a retried case are `<flakyFailure>`/`<rerunFailure>` (CUBRIDQA-1712, #798; CUBRIDQA-1709, #797) | the pre-#798 form, `internal/feedback/junit.go` | **open** |
-| 6 | **The sql and medium JUnit report likewise.** `<os>_<category>_<bits>.xml` becomes `..._<build type>.xml`; the property `build_mode` becomes `build_type`; a case with no answer is `<skipped message="no answer file">`, a core `<error type="CoreDump">`, a wrong answer `<failure type="UnexpectedResult">` (#798, #797) | the pre-#798 form, written in Go by `internal/result/sql.go` | **open** |
+| 5 | **The shell JUnit report is renamed and filled in.** `test-<category>.xml` becomes `<os>_<category>.xml`, renamed at the end to `<os>_<category>_<bits>_<build type>.xml` from `cubrid_rel`. `<testsuite>` carries tests, failures, errors, skipped, time, timestamp in GMT, hostname and `<properties>`; `classname` is the case's directory; a timeout is `<error type="Timeout">`, a core `<error type="CoreDump">`; earlier tries of a retried case are `<flakyFailure>`/`<rerunFailure>` (CUBRIDQA-1712, #798; CUBRIDQA-1709, #797) | the pre-#798 form, `internal/feedback/junit.go` | **done** — `internal/junit`, used by `internal/feedback`. The name comes from a `cubrid_rel` asked when the run starts rather than when it ends: the build does not change in between |
+| 6 | **The sql and medium JUnit report likewise.** `<os>_<category>_<bits>.xml` becomes `..._<build type>.xml`; the property `build_mode` becomes `build_type`; a case with no answer is `<skipped message="no answer file">`, a core `<error type="CoreDump">`, a wrong answer `<failure type="UnexpectedResult">` (#798, #797) | the pre-#798 form, written in Go by `internal/result/sql.go` | **done** — `internal/junit`, used by `internal/result/sql.go` |
 
-**5 blocks the shell gate.** ADR-013 compares the files both runners write, and a file only one of
-them wrote is a finding (`compare/compare.sh`). Against develop's CTP the shell JUnit report has a
-different name on each side, so no shard can come out clean until 5 lands. 6 does the same to a
-rerun of ADR-017.
+**5 blocked the shell gate.** ADR-013 compares the files both runners write, and a file only one of
+them wrote is a finding (`compare/compare.sh`). Against develop's CTP the shell JUnit report had a
+different name on each side, so no shard could come out clean. 6 did the same to a rerun of
+ADR-017.
+
+Both reports now come from one Go writer, `internal/junit`, held to CTP's bytes and not only its
+elements: `internal/junit/testdata/` holds three reports CTP's own `JunitSuite`, `JunitCase` and
+`JunitXml` wrote (`gen.sh`), and the tests compare with them byte for byte. That is what gha-ci
+needs, since it reads the report line by line, and what ADR-017 needs, since it compares the sql
+report byte for byte. Two consequences for the gates:
+
+- the report now carries values that differ between any two runs -- the suite's `timestamp` and
+  `time`, and `hostname` across machines. The shell harness's `normalize.sh` already masks `time=`
+  and `timestamp=`; the sql comparison (`TestTheRecordsAreCQTs`) now masks the two on the suite
+  lines, and needs a reference run from a CTP that has #797.
+- the `xml-serialisation` bucket is gone from `compare/baseline.txt`. It excused every difference on
+  a `<testcase>` line, because this runner wrote `<testcase .../>` where CTP wrote
+  `<testcase ...></testcase>`; with the same bytes on both sides it would only hide a real one.
 
 What an sql failure's CDATA says is not on this list: testkit gets it from CQT's own
 `JunitXmlWriter.buildFailureCdata`, so #797's whole-line diffs and its case-insensitive `autocommit`

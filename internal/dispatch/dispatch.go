@@ -425,7 +425,11 @@ func (q *Queue) scan(slot string, lane Lane) (string, bool) {
 //
 // hasCore suppresses the retry: a case that dumped core did not fail flakily, it
 // found something, and running it again would only overwrite the evidence.
-func (q *Queue) Complete(t Ticket, success, hasCore bool) (retrying bool) {
+//
+// timedOut suppresses it too, as CTP's Dispatch.complete has since
+// CUBRIDQA-1402 (cubrid-testtools #771): a case that hung would hang again, and
+// hold its slot for another whole timeout before failing the same way.
+func (q *Queue) Complete(t Ticket, success, hasCore, timedOut bool) (retrying bool) {
 	q.mu.Lock()
 	defer q.mu.Unlock()
 
@@ -433,7 +437,7 @@ func (q *Queue) Complete(t Ticket, success, hasCore bool) (retrying bool) {
 		q.inFlight--
 	}
 	q.stop(t.Case)
-	retrying = !success && !hasCore && t.Retry < q.maxRetry
+	retrying = !success && !hasCore && !timedOut && t.Retry < q.maxRetry
 	if retrying {
 		q.enqueue(t.Case, t.Retry+1)
 	} else {

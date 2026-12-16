@@ -69,7 +69,7 @@ func (w *work) loop(ctx context.Context, name string, p place, q *dispatch.Queue
 			rendered, ms, err := x.Run(ctx, t.Case)
 			switch {
 			case errors.Is(err, errExecutorGone):
-				q.Complete(t, true, false)
+				q.Complete(t, true, false, false)
 				return fmt.Errorf("%s: %w", name, err)
 			case err != nil:
 				c.Err = err
@@ -106,7 +106,7 @@ func (w *work) loop(ctx context.Context, name string, p place, q *dispatch.Queue
 			}
 		}
 		if err := w.rec.Case(c); err != nil {
-			q.Complete(t, true, false)
+			q.Complete(t, true, false, false)
 			return err
 		}
 		// A directory is what a slot runs whole, so it is the unit the corpus
@@ -119,7 +119,7 @@ func (w *work) loop(ctx context.Context, name string, p place, q *dispatch.Queue
 		w.board.Live(t.Case, "")
 		w.board.End(name, t.Case, c.Ran && c.OK && c.Err == nil)
 		// No retries: CQT has none, and the queue is only here for slots.
-		q.Complete(t, true, false)
+		q.Complete(t, true, false, false)
 	}
 }
 

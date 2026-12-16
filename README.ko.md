@@ -420,6 +420,7 @@ docs/
 | 런을 어떻게 병렬로 만드는지 | [`project/concept/beyond-axis.md`](docs/project/concept/beyond-axis.md) B-T3, B-T12, B-T13 |
 | 런의 시간이 어디로 가고 다음에 무엇을 할지 | [`project/concept/beyond-axis.md`](docs/project/concept/beyond-axis.md) B-T14 |
 | 옛 시스템이 싸게 고칠 수 있는 것 | [`project/evidence/ctp-improvements.md`](docs/project/evidence/ctp-improvements.md) |
+| 분석 이후 CTP 가 바뀐 것과 여기서 따라가는 것 | [`project/evidence/ctp-develop-since-baseline.md`](docs/project/evidence/ctp-develop-since-baseline.md) |
 | 다음에 무슨 일이 일어나는지 | [`project/ROADMAP.md`](docs/project/ROADMAP.md) · [`project/design/module-shell.md`](docs/project/design/module-shell.md) · [`project/design/module-isolation.md`](docs/project/design/module-isolation.md) |
 | 지금까지의 모든 결정 | [`project/adr/README.md`](docs/project/adr/README.md) |
 

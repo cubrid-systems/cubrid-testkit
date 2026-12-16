@@ -128,7 +128,7 @@ func (w *worker) one(ctx context.Context, ticket dispatch.Ticket) {
 	if err := w.sink.Finished(w.envID, tc); err != nil {
 		fmt.Printf("[ERROR] cannot record %s as finished: %v\n", tc, err)
 	}
-	w.queue.Complete(ticket, v.ok, v.hasCore)
+	w.queue.Complete(ticket, v.ok, v.hasCore, false)
 }
 
 // checkTheWreckage fails the case if this slot's install has anything new to say

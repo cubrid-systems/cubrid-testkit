@@ -93,14 +93,21 @@ type Worker struct {
 	// interleave one case's trace into another's.
 	buf       []string
 	buffering bool
-	timedIn   string
+	timedIn   Case
 	timeout   bool
+	// cleaned says the monitor's cleanup after a timeout succeeded, so it is not
+	// run again for this case. A failed one is tried again on the next poll.
+	cleaned bool
 	// abort ends the case in flight. It is the monitor's last resort, and it is
 	// nil whenever no case is running.
 	abort context.CancelFunc
 	// resolved is when the monitor first declared this case over time. Zero means
 	// it has not. The monitor measures its own grace period from here.
 	resolved time.Time
+
+	// cleanup is held by the monitor while it resolves a timeout, and taken by
+	// the worker before each case, so the two never overlap.
+	cleanup sync.Mutex
 }
 
 // envIdentify is the string feedback records a case against.
@@ -143,12 +150,19 @@ func (w *Worker) Run(ctx context.Context) error {
 		w.hold()
 		w.log("[TESTCASE] " + ticket.Case)
 
+		// A timeout cleanup the monitor is still running belongs to the case
+		// before this one. It kills the case first and sweeps after, so it can
+		// free this worker while its sweep has yet to kill anything -- and those
+		// kills would land on this case's servers.
+		w.cleanup.Lock()
+		w.cleanup.Unlock()
+
 		// The case gets a context of its own so the monitor has something to pull
 		// when its sweep has not freed the case. Cancelling this one ends the
 		// case; cancelling the run's ends everything.
 		caseCtx, abort := context.WithCancel(ctx)
 		start := time.Now()
-		w.beginCase(start, ticket.Case, abort)
+		w.beginCase(start, c, abort)
 		items, console := w.runOne(caseCtx, c)
 		elapsed := time.Since(start)
 		w.endCase()
@@ -156,7 +170,7 @@ func (w *Worker) Run(ctx context.Context) error {
 
 		v := verdictOf(items)
 		if w.tookTooLong() {
-			v.Success = false
+			v.Success, v.TimedOut = false, true
 			v.Items = append(v.Items, resultItem("NOK", "timeout"))
 		}
 		// A server that died of a signal leaves a report and no core file, which
@@ -331,7 +345,7 @@ func (w *Worker) finish(ticket dispatch.Ticket, v Verdict, console string, elaps
 		w.log(item)
 	}
 
-	retrying := w.Queue.Complete(ticket, v.Success, v.HasCore)
+	retrying := w.Queue.Complete(ticket, v.Success, v.HasCore, v.TimedOut)
 	// A case is its own unit here. One that needed a retry measured the retry --
 	// often a timeout -- and not how long the corpus's cases are.
 	if w.Meter != nil {
@@ -343,7 +357,7 @@ func (w *Worker) finish(ticket dispatch.Ticket, v Verdict, console string, elaps
 		Success:    v.Success,
 		Elapsed:    elapsed,
 		ResultText: resultText(v, console),
-		TimedOut:   w.timedOut(),
+		TimedOut:   v.TimedOut,
 		HasCore:    v.HasCore,
 		SkipType:   feedback.SkipTypeNo,
 		RetryCount: ticket.Retry,
@@ -490,10 +504,10 @@ func (w *Worker) flush() {
 	}
 }
 
-func (w *Worker) beginCase(at time.Time, name string, abort context.CancelFunc) {
+func (w *Worker) beginCase(at time.Time, c Case, abort context.CancelFunc) {
 	w.mu.Lock()
 	defer w.mu.Unlock()
-	w.current, w.timedIn, w.timeout = at, name, false
+	w.current, w.timedIn, w.timeout, w.cleaned = at, c, false, false
 	w.abort, w.resolved = abort, time.Time{}
 }
 
@@ -509,34 +523,48 @@ func (w *Worker) tookTooLong() bool {
 	return w.timeout
 }
 
-func (w *Worker) timedOut() bool { return w.tookTooLong() }
-
-// runningSince reports when the case in flight started, and its name. A zero time
-// means nothing is running.
-func (w *Worker) runningSince() (time.Time, string) {
+// runningSince reports when the case in flight started, and which case it is. A
+// zero time means nothing is running.
+func (w *Worker) runningSince() (time.Time, Case) {
 	w.mu.Lock()
 	defer w.mu.Unlock()
 	return w.current, w.timedIn
 }
 
-// markTimedOut records that the case in flight ran past its timeout, and says
-// whether this is the first time. It deliberately leaves `current` alone.
+// timeOut records that the case that started at since ran past its timeout. It
+// says whether this is the first time, and whether its cleanup has already
+// succeeded. ok is false when that case is no longer the one in flight: the
+// worker moved on after the monitor read the start time, and marking the next
+// case would fail it, and keep it from its retry, for its predecessor's
+// timeout. One lock for all of it, as CTP does it in one synchronized block.
 //
-// It used to clear it, which stopped the monitor after one pass -- runningSince
-// returned zero and every later check gave up before doing anything. CTP does not
-// do that: TestMonitor.resolveTimeout leaves test.startTime set, so it resolves
-// again every three seconds for as long as the case keeps running, and its
-// feedback carries one entry per pass. Clearing the field was a divergence with
-// no reason behind it.
-func (w *Worker) markTimedOut() (first bool) {
+// It leaves `current` alone: the monitor keeps checking a case that has not
+// ended, to retry a cleanup that failed and to escalate one that did not free
+// it.
+func (w *Worker) timeOut(since time.Time) (first, cleaned, ok bool) {
 	w.mu.Lock()
 	defer w.mu.Unlock()
+	if since.IsZero() || !w.current.Equal(since) {
+		return false, false, false
+	}
 	first = !w.timeout
 	w.timeout = true
 	if first {
 		w.resolved = time.Now()
 	}
-	return first
+	return first, w.cleaned, true
+}
+
+// markCleanedUp records a successful cleanup -- but only for the case that timed
+// out at since. If the worker has moved on, the cleanup belonged to a case that
+// is over, and marking the next one would skip its cleanup should it time out
+// too. CTP guards the same way, on test.startTime.
+func (w *Worker) markCleanedUp(since time.Time) {
+	w.mu.Lock()
+	defer w.mu.Unlock()
+	if w.current.Equal(since) && w.timeout {
+		w.cleaned = true
+	}
 }
 
 // resolvedAt reports when the monitor first resolved the case in flight, and the

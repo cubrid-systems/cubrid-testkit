@@ -221,17 +221,23 @@ func KillScript(local, contained bool) string {
 		lines = append(lines, "ipcs | grep $USER | awk '{print $2}'  | xargs -i ipcrm -m {}")
 	}
 
-	// Every JVM except this run's own -- except that it never has. The test is
-	// written "[ $isExistPid -eq 0]" with no space before the bracket, which is a
-	// shell syntax error, so the branch is never taken and final_list is always
-	// empty. Kept verbatim: reproducing it costs nothing and keeps the worker log
-	// identical, while "fixing" it would start killing JVMs on machines where
-	// nothing has killed one in years.
+	// Every JVM except CTP's own. Until CUBRIDQA-1402 (cubrid-testtools #771) the
+	// test read "[ $isExistPid -eq 0]", a syntax error, so the branch was never
+	// taken and no JVM was ever killed. CTP has repaired it; this repairs it only
+	// when contained (freeze §11-23). A run of this runner has no CTP JVM to
+	// spare, so the repaired sweep kills every JVM it can see: inside the
+	// namespace those are the run's own, outside it they are every JVM the user
+	// owns. Uncontained, the old line stays, with its "[: missing ']'" in the
+	// worker log for each JVM it finds.
+	jvmTest := "[ $isExistPid -eq 0]"
+	if contained {
+		jvmTest = "[ $isExistPid -eq 0 ]"
+	}
 	lines = append(lines,
 		"ctp_java_pid_list=`"+psAllCmd(contained)+"| grep -v grep | grep -E 'com.navercorp.cubridqa|service.Server' | awk '{print $1}'`",
 		"all_java_pid_list=`"+psAll(contained)+"| grep -v grep | grep -i java | awk '{print $1}'`",
 		`final_list=""`,
-		"for x in ${all_java_pid_list};do isExistPid=`echo ${ctp_java_pid_list}|grep -w $x|wc -l`;if [ $isExistPid -eq 0];then final_list=\"${final_list} $x\" ;fi;done",
+		"for x in ${all_java_pid_list};do isExistPid=`echo ${ctp_java_pid_list}|grep -w $x|wc -l`;if "+jvmTest+";then final_list=\"${final_list} $x\" ;fi;done",
 		bothKill("echo ${final_list}"),
 	)
 	for _, p := range []string{"sleep", "expect", "dos2unix"} {
@@ -259,6 +265,50 @@ func KillScript(local, contained bool) string {
 		"ipcs",
 	)
 	return strings.Join(lines, "\n")
+}
+
+// KillCaseScript kills a timed-out case and everything it started, and prints
+// "KILL TESTCASE TREE (<script>):<pids>". It is CTP's
+// createLinKillTestCaseScripts (CUBRIDQA-1599, cubrid-testtools #780).
+//
+// KillScript alone does not end the case: when the runner drives its own
+// machine it leaves every *.sh alone, the case among them, and a case that
+// starts again what the sweep stopped holds its slot until escalation. So the
+// case goes first and the services after it.
+//
+// The seeds are the processes whose whole argv is "sh <script>" and whose parent
+// -- the wrapper that ran it -- sits in dir. The name alone is not enough: the
+// same file name recurs across the corpus, and two slots can run two such cases
+// at once. The case's own cwd would not do either, because many cases cd
+// elsewhere; the wrapper stays where it was put. Their descendants are found by
+// ppid in a single ps snapshot.
+//
+// Two departures from CTP's text, both in what it may select. The directory is
+// compared physically (pwd -P), as readlink reports the wrapper's: through a
+// symlinked scenario path CTP's logical pwd never matches, and the case is left
+// to escalation. And an empty side never matches: a directory that is gone, or
+// a parent whose cwd cannot be read -- a case orphaned to init, a wrapper that
+// has exited -- would otherwise compare "" with "" and select a process outside
+// the case.
+func KillCaseScript(dir, script string, contained bool) string {
+	ps := "ps -u $USER"
+	if contained {
+		ps = "ps -e"
+	}
+	return strings.Join([]string{
+		"ctp_tc_dir=`cd " + dir + " 2>/dev/null && pwd -P`",
+		`ctp_tc_seeds=""`,
+		"for p in `" + ps + " -o pid=,args= | awk -v tc='sh " + script + `' '{ pid=$1; $1=""; sub(/^[ \t]+/, ""); if ($0 == tc) print pid }'` + "`; do",
+		"  ctp_tc_ppid=`ps -o ppid= -p $p 2>/dev/null | tr -d ' '`",
+		"  ctp_tc_pcwd=`readlink /proc/$ctp_tc_ppid/cwd 2>/dev/null`",
+		`  if [ -n "$ctp_tc_dir" ] && [ -n "$ctp_tc_ppid" ] && [ "$ctp_tc_pcwd" = "$ctp_tc_dir" ]; then`,
+		`    ctp_tc_seeds="$ctp_tc_seeds $p"`,
+		"  fi",
+		"done",
+		"ctp_tc_tree=`" + ps + ` -o pid=,ppid= | awk -v seeds="$ctp_tc_seeds" 'BEGIN { n = split(seeds, s); for (i = 1; i <= n; i++) tree[s[i]] = 1 } { pid[NR] = $1; ppid[NR] = $2 } END { more = 1; while (more) { more = 0; for (i = 1; i <= NR; i++) if (!(pid[i] in tree) && (ppid[i] in tree)) { tree[pid[i]] = 1; more = 1 } } for (k in tree) print k }' | tr '\n' ' '` + "`",
+		`echo "KILL TESTCASE TREE (` + script + `):$ctp_tc_tree"`,
+		"for p in $ctp_tc_tree; do kill -9 $p 2>/dev/null; done",
+	}, "\n")
 }
 
 // psPIDs selects by process name across the user's processes, or -- when the run

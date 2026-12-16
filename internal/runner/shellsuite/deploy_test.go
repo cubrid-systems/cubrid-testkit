@@ -2,9 +2,11 @@ package shellsuite
 
 import (
 	"context"
+	"fmt"
 	"os"
 	osexec "os/exec"
 	"path/filepath"
+	"strconv"
 	"strings"
 	"syscall"
 	"testing"
@@ -151,23 +153,155 @@ func TestKillScriptSparesShellScriptsWhenRunningLocally(t *testing.T) {
 	}
 }
 
-// The JVM sweep has never worked: "[ $isExistPid -eq 0]" has no space before the
-// bracket, so the test is a syntax error and the branch is never taken. It is
-// kept verbatim rather than repaired, because repairing it would widen what the
-// runner kills on machines where nothing has been killed in years. This test
-// fails if someone tidies it.
-func TestTheJVMSweepIsKeptExactlyAsBrokenAsItWas(t *testing.T) {
-	if !strings.Contains(KillScript(false, false), "-eq 0]") {
-		t.Fatal("the JVM sweep was repaired; see the comment on KillScript")
+// The JVM sweep did nothing until CUBRIDQA-1402: "[ $isExistPid -eq 0]" was a
+// syntax error, so the branch was never taken. CTP has repaired it. Here it is
+// repaired only when contained (freeze §11-23): with no CTP JVM to spare, the
+// repaired sweep kills every JVM it can see, and uncontained that is every JVM
+// the user owns. This test fails if either half changes.
+func TestTheJVMSweepIsRepairedOnlyWhenContained(t *testing.T) {
+	if s := KillScript(false, true); !strings.Contains(s, "-eq 0 ]") || strings.Contains(s, "-eq 0]") {
+		t.Error("a contained run does not have CTP's repaired JVM sweep")
+	}
+	if s := KillScript(false, false); !strings.Contains(s, "-eq 0]") {
+		t.Error("an uncontained run has the repaired JVM sweep, which kills every JVM the user owns")
 	}
 
-	out, err := osexec.Command("bash", "-c",
-		`x=1; if [ $x -eq 0]; then echo taken; else echo "not taken"; fi`).CombinedOutput()
+	for test, want := range map[string]string{
+		`[ $x -eq 0 ]`: "taken",
+		`[ $x -eq 0]`:  "not taken",
+	} {
+		// stdout only: the broken form also prints "[: missing ']'" to stderr.
+		out, err := osexec.Command("bash", "-c",
+			`x=0; if `+test+`; then echo taken; else echo "not taken"; fi`).Output()
+		if err != nil {
+			t.Fatal(err)
+		}
+		if got := strings.TrimSpace(string(out)); got != want {
+			t.Errorf("%s: got %q, want %q", test, got, want)
+		}
+	}
+}
+
+// KillCaseScript kills the case that timed out and what it started, and not a
+// case of the same name running from another directory -- which is what two
+// slots running two cases called b.sh look like. Both selectors are tried: the
+// contained one sees every process on the machine, and has to pick the same.
+func TestKillCaseScriptKillsOnlyTheCaseInItsDirectory(t *testing.T) {
+	for _, contained := range []bool{false, true} {
+		t.Run(fmt.Sprintf("contained=%v", contained), func(t *testing.T) {
+			timedOut, other := t.TempDir(), t.TempDir()
+			victim, victimChild := startCase(t, timedOut)
+			bystander, bystanderChild := startCase(t, other)
+
+			out, err := osexec.Command("bash", "-c", KillCaseScript(timedOut, "b.sh", contained)).CombinedOutput()
+			if err != nil {
+				t.Fatalf("%v: %s", err, out)
+			}
+			if !strings.HasPrefix(string(out), "KILL TESTCASE TREE (b.sh):") {
+				t.Errorf("the script does not say what it killed: %q", out)
+			}
+
+			select {
+			case <-victim:
+			case <-time.After(10 * time.Second):
+				t.Fatal("the timed-out case is still running")
+			}
+			waitDead(t, victimChild, "the timed-out case's child")
+
+			select {
+			case <-bystander:
+				t.Fatal("the case in the other directory was killed too")
+			case <-time.After(300 * time.Millisecond):
+			}
+			if !alive(bystanderChild) {
+				t.Error("the child of the case in the other directory was killed too")
+			}
+		})
+	}
+}
+
+// A directory that cannot be entered selects nothing. Compared as an empty
+// string it would match every process whose parent's cwd cannot be read.
+func TestKillCaseScriptWithNoDirectoryKillsNothing(t *testing.T) {
+	gone := filepath.Join(t.TempDir(), "gone")
+	out, err := osexec.Command("bash", "-c", KillCaseScript(gone, "b.sh", false)).CombinedOutput()
+	if err != nil {
+		t.Fatalf("%v: %s", err, out)
+	}
+	if got := strings.TrimSpace(string(out)); got != "KILL TESTCASE TREE (b.sh):" {
+		t.Errorf("want nothing selected, got %q", got)
+	}
+}
+
+// startCase runs <dir>/b.sh the way the worker's run script does -- a wrapper
+// that stays in dir and runs "sh b.sh" -- with a child that b.sh waits on. It
+// returns a channel closed when the wrapper ends, and the child's pid once the
+// child is up.
+func startCase(t *testing.T, dir string) (<-chan struct{}, int) {
+	t.Helper()
+	if err := os.WriteFile(filepath.Join(dir, "b.sh"), []byte("sleep 60 & echo $! > child.pid; wait\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	cmd := osexec.Command("bash", "-c", "cd "+dir+" && sh b.sh; echo wrapper-done")
+	cmd.SysProcAttr = &syscall.SysProcAttr{Setpgid: true}
+	if err := cmd.Start(); err != nil {
+		t.Fatal(err)
+	}
+	done := make(chan struct{})
+	go func() { cmd.Wait(); close(done) }()
+	t.Cleanup(func() { syscall.Kill(-cmd.Process.Pid, syscall.SIGKILL); <-done })
+
+	pidFile := filepath.Join(dir, "child.pid")
+	deadline := time.Now().Add(10 * time.Second)
+	for {
+		if b, err := os.ReadFile(pidFile); err == nil && strings.HasSuffix(string(b), "\n") {
+			pid := readPID(t, pidFile)
+			// The child is not in the wrapper's group if b.sh outlives it, so it
+			// is cleaned up by pid.
+			t.Cleanup(func() { syscall.Kill(pid, syscall.SIGKILL) })
+			return done, pid
+		}
+		if time.Now().After(deadline) {
+			t.Fatalf("the case in %s did not start", dir)
+		}
+		time.Sleep(20 * time.Millisecond)
+	}
+}
+
+func readPID(t *testing.T, path string) int {
+	t.Helper()
+	b, err := os.ReadFile(path)
 	if err != nil {
 		t.Fatal(err)
 	}
-	if !strings.Contains(string(out), "not taken") {
-		t.Errorf("the branch is reachable after all, so the sweep does kill JVMs: %s", out)
+	pid, err := strconv.Atoi(strings.TrimSpace(string(b)))
+	if err != nil {
+		t.Fatalf("%s: %v", path, err)
+	}
+	return pid
+}
+
+// alive says pid is a running process. A zombie is not: it has been killed and
+// only waits to be reaped.
+func alive(pid int) bool {
+	b, err := os.ReadFile(fmt.Sprintf("/proc/%d/stat", pid))
+	if err != nil {
+		return false
+	}
+	// The state follows the command name, which is in parentheses.
+	fields := strings.Fields(string(b[strings.LastIndexByte(string(b), ')')+1:]))
+	return len(fields) > 0 && fields[0] != "Z"
+}
+
+func waitDead(t *testing.T, pid int, what string) {
+	t.Helper()
+	deadline := time.Now().Add(5 * time.Second)
+	for alive(pid) {
+		if time.Now().After(deadline) {
+			t.Errorf("%s (%d) is still running", what, pid)
+			return
+		}
+		time.Sleep(20 * time.Millisecond)
 	}
 }
 

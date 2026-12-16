@@ -158,6 +158,9 @@ type Verdict struct {
 	Items   []string
 	Success bool
 	HasCore bool
+	// TimedOut is set by the worker, not read from the items: the monitor
+	// decides it, and a timed-out case is not retried.
+	TimedOut bool
 }
 
 // verdictOf reads the result lines the way CTP did: any line containing NOK fails

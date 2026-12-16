@@ -37,7 +37,7 @@ func TestHeavyCasesDoNotFillEverySlotAtTheStart(t *testing.T) {
 	}
 
 	// A heavy case finishing lets the next heavy one start.
-	q.Complete(Ticket{Case: got[0]}, true, false)
+	q.Complete(Ticket{Case: got[0]}, true, false, false)
 	tk, ok := q.Claim()
 	if !ok || !strings.HasPrefix(tk.Case, "h") {
 		t.Errorf("a freed heavy slot should take a heavy case, got %v %v", tk.Case, ok)
@@ -59,7 +59,7 @@ func TestAPolicyIsNeverAskedToAdmitTheOnlyCase(t *testing.T) {
 	if _, ok, _ := q.claimOnce("slot1", LaneAny); !ok {
 		t.Fatal("with nothing else to run, the stagger has to yield")
 	}
-	q.Complete(first, true, false)
+	q.Complete(first, true, false, false)
 }
 
 func TestHeadroomStopsNewCasesWhenTheCeilingIsFull(t *testing.T) {

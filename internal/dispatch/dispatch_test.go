@@ -15,7 +15,7 @@ func drain(t *testing.T, q *Queue, outcome func(Ticket) (success, core bool)) []
 		}
 		seen = append(seen, tk)
 		s, c := outcome(tk)
-		q.Complete(tk, s, c)
+		q.Complete(tk, s, c, false)
 	}
 }
 
@@ -58,11 +58,28 @@ func TestACoreSuppressesTheRetry(t *testing.T) {
 	if !ok {
 		t.Fatal("nothing to claim")
 	}
-	if retrying := q.Complete(tk, false, true); retrying {
+	if retrying := q.Complete(tk, false, true, false); retrying {
 		t.Error("a failure with a core was queued for retry")
 	}
 	if _, ok := q.Claim(); ok {
 		t.Error("claimed again after a core; the case should be done")
+	}
+}
+
+// A case that hung would hang again, so CTP has not retried a timeout since
+// CUBRIDQA-1402. With retries configured it is still a single failure.
+func TestATimeoutSuppressesTheRetry(t *testing.T) {
+	q := New([]string{"hangs"}, 3)
+
+	tk, ok := q.Claim()
+	if !ok {
+		t.Fatal("nothing to claim")
+	}
+	if retrying := q.Complete(tk, false, false, true); retrying {
+		t.Error("a timed-out case was queued for retry")
+	}
+	if _, ok := q.Claim(); ok {
+		t.Error("claimed again after a timeout; the case should be done")
 	}
 }
 
@@ -100,7 +117,7 @@ func TestEveryCaseIsHandedOutOnceInOrder(t *testing.T) {
 			break
 		}
 		got = append(got, tk.Case)
-		q.Complete(tk, true, false)
+		q.Complete(tk, true, false, false)
 	}
 
 	if len(got) != len(cases) {
@@ -125,7 +142,7 @@ func TestStopEndsTheQueue(t *testing.T) {
 	if !ok {
 		t.Fatal("nothing to claim")
 	}
-	q.Complete(tk, true, false)
+	q.Complete(tk, true, false, false)
 
 	q.Stop()
 
@@ -151,7 +168,7 @@ func TestStopIsSafeAlongsideAWorker(t *testing.T) {
 			if !ok {
 				return
 			}
-			q.Complete(tk, false, false)
+			q.Complete(tk, false, false, false)
 		}
 	}()
 	q.Stop()
@@ -175,7 +192,7 @@ func TestClaimForWithoutLanesIsTheOldQueue(t *testing.T) {
 		if !ok || tk.Case != want {
 			t.Fatalf("got %q %v, want %q -- an unassigned queue must ignore the lane", tk.Case, ok, want)
 		}
-		q.Complete(tk, true, false)
+		q.Complete(tk, true, false, false)
 	}
 	if !q.Finished() {
 		t.Error("the queue is not finished after every case was claimed")
@@ -199,7 +216,7 @@ func TestALaneOnlyGetsItsOwnCases(t *testing.T) {
 		if !ok || !strings.Contains(tk.Case, "long") {
 			t.Fatalf("the slow lane was handed %q", tk.Case)
 		}
-		q.Complete(tk, true, false)
+		q.Complete(tk, true, false, false)
 	}
 	if tk, ok := q.ClaimFor("slow0", LaneSlow); ok {
 		t.Errorf("the slow lane got a third case: %q", tk.Case)
@@ -212,7 +229,7 @@ func TestALaneOnlyGetsItsOwnCases(t *testing.T) {
 		if !ok || !strings.Contains(tk.Case, "short") {
 			t.Fatalf("the fast lane was handed %q", tk.Case)
 		}
-		q.Complete(tk, true, false)
+		q.Complete(tk, true, false, false)
 	}
 	if !q.Finished() {
 		t.Error("every case was claimed and the queue says it is not finished")
@@ -250,14 +267,14 @@ func TestADirectorysCasesAllGoToOneSlot(t *testing.T) {
 	if !ok || first.Case != "/x/multi/cases/a.sh" {
 		t.Fatalf("first claim was %q", first.Case)
 	}
-	q.Complete(first, true, false)
+	q.Complete(first, true, false, false)
 	// The other slot must not be able to take a sibling, even though one is
 	// next in the list.
 	tk, ok := q.ClaimFor("slot1", LaneFast)
 	if !ok || tk.Case != "/x/other/cases/other.sh" {
 		t.Fatalf("slot1 was handed %q; the siblings should be held for slot0", tk.Case)
 	}
-	q.Complete(tk, true, false)
+	q.Complete(tk, true, false, false)
 	if _, ok := q.ClaimFor("slot1", LaneFast); ok {
 		t.Error("slot1 got a case from slot0's directory")
 	}
@@ -266,7 +283,7 @@ func TestADirectorysCasesAllGoToOneSlot(t *testing.T) {
 		if !ok || tk.Case != want {
 			t.Fatalf("slot0 got %q, want its held sibling %q", tk.Case, want)
 		}
-		q.Complete(tk, true, false)
+		q.Complete(tk, true, false, false)
 	}
 	if !q.Finished() {
 		t.Error("all four cases were claimed and the queue says it is not finished")
@@ -291,12 +308,12 @@ func TestAffinityHoldsADirectoryWithoutLanes(t *testing.T) {
 	if !ok || tk.Case != "/x/other/cases/other.sql" {
 		t.Fatalf("slot1 was handed %q; b.sql should be held for slot0", tk.Case)
 	}
-	q.Complete(tk, true, false)
-	q.Complete(first, true, false)
+	q.Complete(tk, true, false, false)
+	q.Complete(first, true, false, false)
 	if next, ok := q.ClaimFor("slot0", LaneAny); !ok || next.Case != "/x/multi/cases/b.sql" {
 		t.Fatalf("slot0 got %q, want its held sibling", next.Case)
 	} else {
-		q.Complete(next, true, false)
+		q.Complete(next, true, false, false)
 	}
 	if !q.Finished() {
 		t.Error("every case ran and the queue says it is not finished")
@@ -319,8 +336,8 @@ func TestDrainedMeansNothingForANewcomer(t *testing.T) {
 	if q.Finished() {
 		t.Error("drained is not finished: two cases are running and one is held")
 	}
-	q.Complete(a, true, false)
-	q.Complete(b, true, false)
+	q.Complete(a, true, false, false)
+	q.Complete(b, true, false, false)
 
 	plain := New([]string{"/x/c/cases/1.sql"}, 0)
 	if plain.Drained() {
@@ -330,7 +347,7 @@ func TestDrainedMeansNothingForANewcomer(t *testing.T) {
 	if !plain.Drained() {
 		t.Error("a plain queue with its only case running is drained")
 	}
-	plain.Complete(c, true, false)
+	plain.Complete(c, true, false, false)
 }
 
 // A retry has to go back to the slot that owns the directory, because that is
@@ -342,10 +359,10 @@ func TestARetryGoesBackToTheOwningSlot(t *testing.T) {
 
 	a, _ := q.ClaimFor("slot0", LaneFast)
 	b, _ := q.ClaimFor("slot1", LaneFast)
-	if !q.Complete(a, false, false) {
+	if !q.Complete(a, false, false, false) {
 		t.Fatal("a failed case with a retry left was not retried")
 	}
-	q.Complete(b, true, false)
+	q.Complete(b, true, false, false)
 
 	if tk, ok := q.ClaimFor("slot1", LaneFast); ok {
 		t.Errorf("slot1 was handed slot0's retry: %q", tk.Case)
@@ -362,7 +379,7 @@ func TestFinishedCountsHeldCases(t *testing.T) {
 	q := New([]string{"/x/m/cases/a.sh", "/x/m/cases/b.sh"}, 0)
 	q.Assign(map[string]Lane{"/x/m/cases": LaneFast})
 	tk, _ := q.ClaimFor("slot0", LaneFast)
-	q.Complete(tk, true, false)
+	q.Complete(tk, true, false, false)
 	if q.Finished() {
 		t.Fatal("the queue says it is finished with a sibling still held")
 	}
@@ -370,7 +387,7 @@ func TestFinishedCountsHeldCases(t *testing.T) {
 	if !ok || tk.Case != "/x/m/cases/b.sh" {
 		t.Fatalf("the held sibling was not handed back: %q", tk.Case)
 	}
-	q.Complete(tk, true, false)
+	q.Complete(tk, true, false, false)
 	if !q.Finished() {
 		t.Error("the queue is not finished after both cases ran")
 	}
@@ -401,7 +418,7 @@ func TestRetriesWaitForTheMachineToGoQuiet(t *testing.T) {
 	b, _ := q.Claim()
 
 	// a fails while b is still running. Its retry is queued...
-	if !q.Complete(a, false, false) {
+	if !q.Complete(a, false, false, false) {
 		t.Fatal("a failing case with a retry left was not retried")
 	}
 	// ...and must not be handed out yet: b is still going.
@@ -413,7 +430,7 @@ func TestRetriesWaitForTheMachineToGoQuiet(t *testing.T) {
 	}
 
 	// b finishes. Now the machine is quiet and the retry can go.
-	q.Complete(b, true, false)
+	q.Complete(b, true, false, false)
 	tk, ok := q.Claim()
 	if !ok || tk.Case != a.Case || tk.Retry != 1 {
 		t.Fatalf("the retry was not handed out once the machine went quiet: %q %v", tk.Case, ok)
@@ -422,7 +439,7 @@ func TestRetriesWaitForTheMachineToGoQuiet(t *testing.T) {
 	if _, ok := q.Claim(); ok {
 		t.Error("a second case was handed out during the retry pass")
 	}
-	q.Complete(tk, true, false)
+	q.Complete(tk, true, false, false)
 	if !q.Finished() {
 		t.Error("the queue is not finished after the retry succeeded")
 	}
@@ -437,22 +454,22 @@ func TestTheLastWorkerDrainsTheRetries(t *testing.T) {
 	b, _ := q.ClaimFor("slot1", LaneAny)
 	c, _ := q.ClaimFor("slot2", LaneAny)
 
-	q.Complete(a, false, false) // fails, queued for retry
+	q.Complete(a, false, false, false) // fails, queued for retry
 	// slot0 asks again: the first pass is empty and two cases are running.
 	if _, ok := q.ClaimFor("slot0", LaneAny); ok {
 		t.Error("slot0 took a retry while slot1 and slot2 were running")
 	}
-	q.Complete(b, true, false)
+	q.Complete(b, true, false, false)
 	if _, ok := q.ClaimFor("slot1", LaneAny); ok {
 		t.Error("slot1 took a retry while slot2 was running")
 	}
 	// slot2 finishes last, so it is the one that drains.
-	q.Complete(c, true, false)
+	q.Complete(c, true, false, false)
 	tk, ok := q.ClaimFor("slot2", LaneAny)
 	if !ok || tk.Case != a.Case {
 		t.Fatalf("the last worker did not get the retry: %q %v", tk.Case, ok)
 	}
-	q.Complete(tk, true, false)
+	q.Complete(tk, true, false, false)
 	if !q.Finished() {
 		t.Error("the queue is not finished after the last retry")
 	}
@@ -466,19 +483,19 @@ func TestARetryOwnedByADepartedSlotGoesBackToTheQueue(t *testing.T) {
 
 	a, _ := q.ClaimFor("slot0", LaneFast)
 	b, _ := q.ClaimFor("slot1", LaneFast)
-	q.Complete(a, true, false)
+	q.Complete(a, true, false, false)
 	// slot0 has nothing left and stops asking.
 	if _, ok := q.ClaimFor("slot0", LaneFast); ok {
 		t.Fatal("slot0 was given work while slot1 was running")
 	}
 	// Now b fails, and b's directory is owned by slot1 -- but suppose the owner
 	// had left: the general queue has to take it.
-	q.Complete(b, false, false)
+	q.Complete(b, false, false, false)
 	tk, ok := q.ClaimFor("slot1", LaneFast)
 	if !ok || tk.Case != b.Case {
 		t.Fatalf("the retry did not come back: %q %v", tk.Case, ok)
 	}
-	q.Complete(tk, true, false)
+	q.Complete(tk, true, false, false)
 	if !q.Finished() {
 		t.Error("the queue is not finished")
 	}

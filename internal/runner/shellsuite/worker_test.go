@@ -6,6 +6,7 @@ import (
 	"path/filepath"
 	"strings"
 	"sync"
+	"syscall"
 	"testing"
 	"time"
 
@@ -145,6 +146,13 @@ type guardedChannel struct {
 	// correctly, so the answer is supplied rather than the check removed.
 	version string
 
+	// blankSweeps is how many sweeps answer with nothing, which the monitor
+	// takes for a cleanup that failed.
+	blankSweeps int
+
+	// killCases lets KillCaseScript run, so a timed-out case really ends.
+	killCases bool
+
 	mu  sync.Mutex
 	ran []string
 }
@@ -161,7 +169,18 @@ func (g *guardedChannel) Run(ctx context.Context, script string) (exec.Result, e
 			v = "CUBRID 11.4.5 (11.4.5.1875-74d17e9) (64bit release build for Linux) (Apr 29 2026 15:30:55)"
 		}
 		return exec.Result{Stdout: v}, nil
+	case strings.Contains(script, "KILL TESTCASE TREE") && !g.killCases:
+		return exec.Result{Stdout: "KILL TESTCASE TREE (b.sh): (skipped by the test)\n"}, nil
 	case strings.Contains(script, "cubrid service stop"):
+		g.mu.Lock()
+		blank := g.blankSweeps > 0
+		if blank {
+			g.blankSweeps--
+		}
+		g.mu.Unlock()
+		if blank {
+			return exec.Result{}, nil
+		}
 		return exec.Result{Stdout: "(kill skipped by the test)"}, nil
 	case strings.Contains(script, ".CUBRID_SHELL_FM"):
 		return exec.Result{Stdout: "(restore skipped by the test)"}, nil
@@ -180,6 +199,31 @@ func (g *guardedChannel) count() int {
 	g.mu.Lock()
 	defer g.mu.Unlock()
 	return len(g.ran)
+}
+
+// times counts the scripts that contained substr, and where gives the index of
+// the first, or -1.
+func (g *guardedChannel) times(substr string) int {
+	g.mu.Lock()
+	defer g.mu.Unlock()
+	n := 0
+	for _, s := range g.ran {
+		if strings.Contains(s, substr) {
+			n++
+		}
+	}
+	return n
+}
+
+func (g *guardedChannel) where(substr string) int {
+	g.mu.Lock()
+	defer g.mu.Unlock()
+	for i, s := range g.ran {
+		if strings.Contains(s, substr) {
+			return i
+		}
+	}
+	return -1
 }
 
 func (g *guardedChannel) asked(substr string) bool {
@@ -411,6 +455,63 @@ func TestARetriedCaseIsNotYetRecordedAsFinished(t *testing.T) {
 	}
 }
 
+// A case that timed out is not tried again, however many retries the
+// configuration allows (CUBRIDQA-1402). This one would pass on a second attempt,
+// so a retry would turn its timeout into a pass.
+func TestATimedOutCaseIsNotRetried(t *testing.T) {
+	root := t.TempDir()
+	hangs := writeCase(t, root, "hangs", strings.Join([]string{
+		`n=$(cat .attempts 2>/dev/null || echo 0)`,
+		`n=$((n+1)); echo $n > .attempts`,
+		`if [ "$n" -ge 2 ]; then echo " : OK second attempt" >> hangs.result; exit 0; fi`,
+		`echo " : NOK first attempt" >> hangs.result`,
+		`sleep 60 & echo $! > child.pid; wait`,
+	}, "\n"))
+
+	ch := &guardedChannel{inner: exec.NewLocal(""), killCases: true}
+	sink := newSink(t)
+	w := &Worker{EnvID: "env1", Channel: ch, Queue: dispatch.New([]string{hangs}, 1), Sink: sink,
+		Report: feedback.Null{}, Local: true, MaxRetry: 1}
+	m := &Monitor{Worker: w, Channel: ch, Timeout: 200 * time.Millisecond, Local: true, EscalateAfter: -1}
+
+	done := make(chan error, 1)
+	go func() { done <- w.Run(t.Context()) }()
+	deadline := time.After(30 * time.Second)
+	for running := true; running; {
+		select {
+		case err := <-done:
+			if err != nil {
+				t.Fatal(err)
+			}
+			running = false
+		case <-deadline:
+			t.Fatal("the worker did not finish: the timed-out case was never ended")
+		case <-time.After(100 * time.Millisecond):
+			m.check(t.Context())
+		}
+	}
+
+	attempts, err := os.ReadFile(filepath.Join(filepath.Dir(hangs), ".attempts"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got := strings.TrimSpace(string(attempts)); got != "1" {
+		t.Errorf("the case ran %s times, want once", got)
+	}
+	// What the case started goes with it, or it outlives the run.
+	if pid := readPID(t, filepath.Join(filepath.Dir(hangs), "child.pid")); alive(pid) {
+		t.Errorf("the case's child %d outlived the case", pid)
+		syscall.Kill(pid, syscall.SIGKILL)
+	}
+	log, err := os.ReadFile(filepath.Join(sink.Dir(), "test_env1.log"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(string(log), "NOK timeout") {
+		t.Errorf("the case is not recorded as a timeout:\n%s", log)
+	}
+}
+
 func TestAMonitorIsInertWithoutATimeout(t *testing.T) {
 	ch := &guardedChannel{inner: exec.NewLocal("")}
 	m := &Monitor{Worker: &Worker{}, Channel: ch, Timeout: 0}
@@ -430,7 +531,7 @@ func TestAMonitorIsInertWithoutATimeout(t *testing.T) {
 func TestTheMonitorKillsTheProcessesRatherThanTheConnection(t *testing.T) {
 	ch := &guardedChannel{inner: exec.NewLocal("")}
 	w := &Worker{EnvID: "env1", Channel: ch, Sink: newSink(t), Report: feedback.Null{}, Local: true}
-	w.beginCase(time.Now().Add(-time.Hour), "a/b/cases/b.sh", func() {})
+	w.beginCase(time.Now().Add(-time.Hour), timedCase, func() {})
 
 	m := &Monitor{Worker: w, Channel: ch, Timeout: time.Second, Local: true, EscalateAfter: -1}
 	m.check(t.Context())
@@ -443,22 +544,162 @@ func TestTheMonitorKillsTheProcessesRatherThanTheConnection(t *testing.T) {
 	}
 }
 
-// CTP resolves again every three seconds for as long as the case keeps running:
-// resolveTimeout leaves test.startTime set. This used to resolve once, because
-// markTimedOut cleared the start time and every later check gave up before doing
-// anything.
-func TestTheMonitorKeepsResolvingWhileTheCaseRuns(t *testing.T) {
+// timedCase is the case the monitor tests time out.
+var timedCase = Case{Path: "a/b/cases/b.sh", Dir: "a/b/cases", Script: "b.sh"}
+
+// monitorReports counts what the monitor reports to feedback.
+type monitorReports struct {
+	feedback.Null
+	mu      sync.Mutex
+	actions []string
+}
+
+func (r *monitorReports) CaseMonitor(name, action, envID string) {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	r.actions = append(r.actions, action)
+}
+
+func (r *monitorReports) count() int {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	return len(r.actions)
+}
+
+func monitorLog(t *testing.T, w *Worker) string {
+	t.Helper()
+	b, err := os.ReadFile(filepath.Join(w.Sink.Dir(), "monitor_"+w.EnvID+".log"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	return string(b)
+}
+
+// CTP resolves a timeout once since CUBRIDQA-1402: one sweep and one feedback
+// entry, however long the case goes on running. Before that it swept and
+// reported every three seconds, and so did this.
+func TestTheMonitorResolvesATimeoutOnce(t *testing.T) {
 	ch := &guardedChannel{inner: exec.NewLocal("")}
-	w := &Worker{EnvID: "env1", Channel: ch, Sink: newSink(t), Report: feedback.Null{}, Local: true}
-	w.beginCase(time.Now().Add(-time.Hour), "a/b/cases/b.sh", func() {})
+	report := &monitorReports{}
+	w := &Worker{EnvID: "env1", Channel: ch, Sink: newSink(t), Report: report, Local: true}
+	w.beginCase(time.Now().Add(-time.Hour), timedCase, func() {})
+
+	m := &Monitor{Worker: w, Channel: ch, Timeout: time.Second, Local: true, EscalateAfter: -1}
+	for range 3 {
+		m.check(t.Context())
+	}
+
+	if n := ch.times("cubrid service stop"); n != 1 {
+		t.Errorf("the sweep ran %d times, want once", n)
+	}
+	if n := ch.times("KILL TESTCASE TREE"); n != 1 {
+		t.Errorf("the case was killed %d times, want once", n)
+	}
+	if n := report.count(); n != 1 {
+		t.Errorf("feedback got %d timeout entries, want one", n)
+	}
+	log := monitorLog(t, w)
+	if n := strings.Count(log, "timeout detected"); n != 1 {
+		t.Errorf("the monitor log says %d times that the timeout was detected, want once:\n%s", n, log)
+	}
+	if !strings.Contains(log, "[RESOLVE] KILL TESTCASE TREE (b.sh):") {
+		t.Errorf("the monitor log does not record the kill:\n%s", log)
+	}
+}
+
+// A sweep that failed has not cleaned anything, so the next pass tries again --
+// and reports nothing until one has worked.
+func TestAFailedCleanupIsRetriedOnTheNextPass(t *testing.T) {
+	ch := &guardedChannel{inner: exec.NewLocal(""), blankSweeps: 1}
+	report := &monitorReports{}
+	w := &Worker{EnvID: "env1", Channel: ch, Sink: newSink(t), Report: report, Local: true}
+	w.beginCase(time.Now().Add(-time.Hour), timedCase, func() {})
 
 	m := &Monitor{Worker: w, Channel: ch, Timeout: time.Second, Local: true, EscalateAfter: -1}
 	m.check(t.Context())
-	first := ch.count()
-	m.check(t.Context())
+	if n := report.count(); n != 0 {
+		t.Errorf("a failed cleanup was reported as a resolved timeout")
+	}
+	if log := monitorLog(t, w); !strings.Contains(log, "process cleanup failed, will retry next cycle") {
+		t.Errorf("the failure is not in the monitor log:\n%s", log)
+	}
 
-	if second := ch.count(); second <= first {
-		t.Errorf("the monitor resolved once and stopped: %d scripts after one pass, %d after two", first, second)
+	m.check(t.Context())
+	m.check(t.Context())
+	if n := ch.times("cubrid service stop"); n != 2 {
+		t.Errorf("the sweep ran %d times, want twice: once failed, once not", n)
+	}
+	if n := report.count(); n != 1 {
+		t.Errorf("feedback got %d timeout entries, want one", n)
+	}
+}
+
+// The case goes before the services, or it starts again what the sweep stops.
+func TestTheCaseIsKilledBeforeTheSweep(t *testing.T) {
+	ch := &guardedChannel{inner: exec.NewLocal("")}
+	w := &Worker{EnvID: "env1", Channel: ch, Sink: newSink(t), Report: feedback.Null{}, Local: true}
+	w.beginCase(time.Now().Add(-time.Hour), timedCase, func() {})
+
+	(&Monitor{Worker: w, Channel: ch, Timeout: time.Second, Local: true, EscalateAfter: -1}).check(t.Context())
+
+	kill, sweep := ch.where("KILL TESTCASE TREE"), ch.where("cubrid service stop")
+	if kill < 0 || sweep < 0 || kill > sweep {
+		t.Errorf("want the case killed before the sweep; the kill was script %d and the sweep %d", kill, sweep)
+	}
+}
+
+// A cleanup that finishes after the worker has moved on belongs to the case
+// that is over. Marking the next one would skip its cleanup if it timed out.
+func TestALateCleanupDoesNotMarkTheNextCase(t *testing.T) {
+	w := &Worker{}
+	first := time.Now().Add(-time.Hour)
+	w.beginCase(first, timedCase, func() {})
+	w.timeOut(first)
+
+	next := time.Now()
+	w.beginCase(next, timedCase, func() {})
+	w.timeOut(next)
+	w.markCleanedUp(first)
+	if _, cleaned, _ := w.timeOut(next); cleaned {
+		t.Error("the next case was marked cleaned up by the previous case's cleanup")
+	}
+}
+
+// The monitor reads the start time, then marks the timeout. If the case ended
+// in between, the mark would land on the next case: it would fail with a
+// timeout it never had, and lose its retry for it.
+func TestATimeoutReadForAnEndedCaseMarksNothing(t *testing.T) {
+	w := &Worker{}
+	first := time.Now().Add(-time.Hour)
+	w.beginCase(first, timedCase, func() {})
+	w.endCase()
+	w.beginCase(time.Now(), timedCase, func() {})
+
+	if _, _, ok := w.timeOut(first); ok {
+		t.Error("a timeout read for the case that ended was applied")
+	}
+	if w.tookTooLong() {
+		t.Error("the case now running was marked as timed out")
+	}
+}
+
+// Escalation is for the case a cleanup cannot free, and that includes the one
+// whose cleanup keeps failing. It must not wait for a cleanup to succeed.
+func TestAFailingCleanupStillEscalates(t *testing.T) {
+	ch := &guardedChannel{inner: exec.NewLocal(""), blankSweeps: 100}
+	w := &Worker{EnvID: "env1", Channel: ch, Sink: newSink(t), Report: feedback.Null{}, Local: true}
+
+	aborted := false
+	w.beginCase(time.Now().Add(-time.Hour), timedCase, func() { aborted = true })
+
+	m := &Monitor{Worker: w, Channel: ch, Timeout: time.Second, Local: true, EscalateAfter: time.Nanosecond}
+	m.check(t.Context())
+	if aborted {
+		t.Error("the monitor gave up on the first pass")
+	}
+	m.check(t.Context())
+	if !aborted {
+		t.Error("a case whose cleanup kept failing was never ended")
 	}
 }
 
@@ -469,7 +710,7 @@ func TestTheMonitorEndsACaseTheSweepDidNotFree(t *testing.T) {
 	w := &Worker{EnvID: "env1", Channel: ch, Sink: newSink(t), Report: feedback.Null{}, Local: true}
 
 	aborted := false
-	w.beginCase(time.Now().Add(-time.Hour), "a/b/cases/b.sh", func() { aborted = true })
+	w.beginCase(time.Now().Add(-time.Hour), timedCase, func() { aborted = true })
 
 	m := &Monitor{Worker: w, Channel: ch, Timeout: time.Second, Local: true, EscalateAfter: time.Nanosecond}
 	m.check(t.Context()) // resolves, and starts the grace period
@@ -488,7 +729,7 @@ func TestEscalationCanBeTurnedOff(t *testing.T) {
 	w := &Worker{EnvID: "env1", Channel: ch, Sink: newSink(t), Report: feedback.Null{}, Local: true}
 
 	aborted := false
-	w.beginCase(time.Now().Add(-time.Hour), "a/b/cases/b.sh", func() { aborted = true })
+	w.beginCase(time.Now().Add(-time.Hour), timedCase, func() { aborted = true })
 
 	m := &Monitor{Worker: w, Channel: ch, Timeout: time.Second, Local: true, EscalateAfter: -1}
 	m.check(t.Context())

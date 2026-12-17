@@ -126,7 +126,7 @@ func (m *Monitor) resolve(ctx context.Context, since time.Time, c Case, elapsed 
 	if res, err := m.run(ctx, KillCaseScript(c.Dir, c.Script, m.Contained)); err != nil {
 		killed = "fail to kill testcase process tree: " + err.Error()
 	} else {
-		killed = strings.TrimRight(res.Output(), "\n")
+		killed = res.Output()
 	}
 	if ctx.Err() != nil {
 		return // the run is ending, and its result directory with it

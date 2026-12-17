@@ -68,6 +68,13 @@ func runIn(ctx context.Context, ch exec.Channel, script string) (exec.Result, er
 // whose 1 means nothing matched; a result file that is not there yet; a walk
 // over a corpus that could not read all of it. The caller reads res.ExitCode
 // itself, or says why it does not.
+//
+// Its standard output is what CTP's would be (ctpOutput): decoded as JDK 8
+// decodes UTF-8 and trimmed, and, on any channel but SSH -- where CTP went
+// through LocalInvoker -- split into lines as BufferedReader splits them.
 func probeIn(ctx context.Context, ch exec.Channel, script string) (exec.Result, error) {
-	return ch.Run(ctx, withPrologue(script))
+	res, err := ch.Run(ctx, withPrologue(script))
+	_, overSSH := ch.(*exec.SSH)
+	res.Stdout = ctpOutput(res.Stdout, overSSH)
+	return res, err
 }

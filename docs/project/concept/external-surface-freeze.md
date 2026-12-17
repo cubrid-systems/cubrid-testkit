@@ -57,6 +57,7 @@
 | `run_shell.sh` 가 실패해도 0 반환 | **고침** | `System.exit(0)` 무조건. `QUIT(NOK)` 를 찍고도 0. `run_shell.sh ... && ...` 가 통과한다 |
 | 빌드 id 가 버전을 넘어감 | **고침** | 커밋 접미사가 없으면 다음 `)` 까지 집어서 `11.2.0.0000) (64bit release build for linux_gnu` 가 build id 가 된다. `main_snapshot.properties` 와 모든 케이스 환경에 들어간다 |
 | `dos2unix` 필수 명령 | **뺌** | Windows 용이고 Windows 는 범위 밖. shell 코퍼스의 `.answer` 51개 중 CRLF 를 가진 것 0개 |
+| `expect` 필수 명령 | **더함** | CTP 는 묻지 않는다. 코퍼스 `3c285e0e7` 에서 case 스크립트 186개가 부르고 `.exp` 가 235개 있다. 없는 기계에서는 case 가 돌고 `.exp` 만 돌지 않아, 빈 로그를 보고 그냥 NOK 를 낸다. `check_<env>.log` 에 CTP 에 없는 줄이 하나 생기므로 `compare/deviations.txt` 에 올렸다(`evidence/shell-gate-ctp-develop.md`) |
 | JVM sweep 구문 오류 | **고치되 격리와 함께** | 버그는 맞지만 단독으로 고치면 파괴 범위가 넓어진다. **B-T2(namespace 격리)의 범위 안에서** 고친다 — §11-23, `beyond-axis.md`. *2026-12-16: CTP 는 CUBRIDQA-1402(#771)에서 조건 없이 고쳤다. testkit 은 격리된 실행에서만 고치므로, 격리하지 않은 실행은 이제 의도적으로 CTP 와 다르다. 근거는 `evidence/ctp-develop-since-baseline.md` §1 의 4번 행에 있다* |
 | `TEST_BUIILD_ID` 오타 | 재현 | 무해하고 읽는 곳이 없다 |
 

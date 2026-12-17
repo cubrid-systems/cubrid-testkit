@@ -22,6 +22,9 @@
 #   PATCHES       optional directory of case patches, cubrid-testkit-patches/shell.
 #                 Applied to the corpus here, before either runner, and taken
 #                 out after both.
+#   ENGINE_TAR    optional tar of $CUBRID as installed. When set, each runner
+#                 starts from it and from an empty registry; engine-reset.sh
+#                 says how, and why the second runner needs it.
 #
 # The patches are this script's and not the runner's, although the runner has
 # its own way of applying them. A patch is a diff against the corpus; which
@@ -53,7 +56,12 @@ slug=$(echo "${scenario#/}" | tr '/' '_')
 out=$outroot/$slug
 report=$out/report.txt
 
-if [ -f "$report" ] && grep -q '^COMPLETE ' "$report"; then
+# Run again rather than skipped: a report in which a runner gave no verdict at
+# all -- a runner, or what started it, failing (compare.sh), not a result -- and
+# one in which a runner ended on a signal, whose tree was cut short.
+if [ -f "$report" ] && grep -q '^COMPLETE ' "$report" &&
+   ! grep -qE '^  (CTP|testkit) +no verdict at all' "$report" &&
+   ! grep -qE '^EXIT CODES .*=(1(2[89]|[3-9][0-9])|2[0-9][0-9])( |$)' "$report"; then
   echo "skip  $scenario  ($(grep -m1 '^COMPLETE ' "$report" | awk '{print $2}'))"
   exit 0
 fi
@@ -62,6 +70,8 @@ mkdir -p "$out" || exit 2
 # shellcheck disable=SC1090
 . "$COMPARE_ENV"
 [ -n "${CTP_HOME:-}" ] || { echo "shard.sh: COMPARE_ENV did not set CTP_HOME" >&2; exit 2; }
+# shellcheck source=engine-reset.sh
+. "$here/engine-reset.sh"
 
 # The corpus root, which patch names are relative to: the scenario the template
 # names, before this shard replaces it.
@@ -142,6 +152,7 @@ apply_patches() {
 run() {
   local label=$1 dest=$2; shift 2
   rm -rf "$CTP_HOME/result"
+  reset_engine
   echo "  $label ..."
   local start=$SECONDS
   # Lowering the hard limit stops a cub_server core from filling the disk. The

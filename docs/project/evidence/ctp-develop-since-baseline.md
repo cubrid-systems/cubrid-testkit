@@ -91,8 +91,11 @@ for a build that does not know it (#815). A sandbox pair does not set it. `ha_re
 |---|---|
 | sql and medium, ADR-017 | `a1bec876` (2026-08-20), `regression-sql.md` |
 | isolation, ADR-018 | `a1bec87`, the same commit, `isolation-baseline.md` |
-| shell, ADR-013 | **not recorded.** The runner's timeout handling followed the baseline's `TestMonitor`, which is older than #771 |
+| shell, ADR-013 | **not recorded** before 2026-12-17. The runner's timeout handling followed the baseline's `TestMonitor`, which is older than #771. From 2026-12-17, `01c8d8f6` (develop), `shell-gate-ctp-develop.md` |
 
 `a1bec876` already contains #771. The sql and isolation runners do not retry or monitor timeouts the
 way shell does, so it does not change what those gates found. For shell, the next comparison has to
-name the CTP it ran against, and with items 1 to 4 done it should be develop's.
+name the CTP it ran against, and with items 1 to 4 done it should be develop's. It was: the `_01_utility`
+comparison of 2026-12-17 ran against develop `01c8d8f6`, and testkit `395845f`: items 1 to 4 as
+main has them, and 5 and 6 from PR #53, which was open then
+([`shell-gate-ctp-develop.md`](shell-gate-ctp-develop.md)).

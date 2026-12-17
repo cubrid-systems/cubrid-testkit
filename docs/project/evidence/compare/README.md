@@ -19,6 +19,9 @@ compare.sh      the comparison itself
 classify.awk    sort the differences into named buckets
 baseline.txt    the buckets, each with the reason it exists
 deviations.txt  the verdict files' only exemption, matched literally
+in-ns.sh        the namespace each runner runs in (WRAP)
+in-ns-test.sh   what in-ns.sh claims, checked by doing what it rules out
+engine-reset.sh each runner starts from the installed engine (ENGINE_TAR)
 ```
 
 ## Running it
@@ -27,8 +30,10 @@ deviations.txt  the verdict files' only exemption, matched literally
 export COMPARE_ENV=/path/to/env.sh     # CTP_HOME, CUBRID, JAVA_HOME, PATH, ...
 export TESTKIT=/path/to/testkit
 export CONF=/path/to/shell.conf        # scenario= is replaced per shard
-export WRAP=/path/to/in-ns.sh          # optional, and in practice required
+export WRAP=$PWD/in-ns.sh              # optional, and in practice required
+export GATE=/path/to/run-dir           # in-ns.sh: the run's own directory, see below
 export PATCHES=/path/to/cubrid-testkit-patches/shell   # optional; see below
+export ENGINE_TAR=/path/to/engine.tar  # optional, and in practice required; see below
 
 ./shards.sh "$CORPUS" 250 | while read -r n path; do
   ./shard.sh "$path" /somewhere/out
@@ -46,6 +51,40 @@ To compare two trees you already have, without running anything:
 ```sh
 ./compare.sh <ctp-result-dir> <testkit-result-dir> [label]
 ```
+
+## Where the runners run
+
+`in-ns.sh` gives each runner its own PID, IPC, mount and network namespaces,
+with an address for `hostname -I` to report, a `/tmp` and a `/dev/shm` of its
+own, a `HOME` of `$GATE/home` whose `.bash_profile` points `CUBRID` and
+`CUBRID_DATABASES` inside `$GATE`, and the real home read-only. Most of those are
+in it because a run went wrong without it, and its header says which run or, for
+the private `/dev/shm` and what the wrapper's review added, that none did. Two of
+them cost a whole run on 2026-12-17
+([`shell-gate-ctp-develop.md`](../shell-gate-ctp-develop.md)): the user's own
+profile pointed both runners at the test host's `~/CUBRID`, and a wrapper that
+ended in `exec "$@"` made testkit PID 1, where it does not reap the server
+`cubrid server stop` waits for. The runner runs as the user's own uid, in a user
+namespace nested in the root-mapped one that does the mounts, so that the
+runners' cleanup between cases selects the run's own processes by `$USER` as it
+does on a QA machine. The `/tmp` it gives is `$GATE/tmp`, emptied at every start,
+so nothing the runner reads can be under `/tmp`: not `$GATE`, not the directory
+it starts in, not an argument.
+
+`ENGINE_TAR` is a tar of `$CUBRID` as installed (`tar -cf engine.tar -C
+"$CUBRID" .`). With it, `shard.sh`, `shard-clean.sh` and `selfcheck.sh` unpack
+the engine over a deleted `$CUBRID` and empty `$CUBRID_DATABASES` down to an
+empty `databases.txt` before each runner. Without it, the second runner, which
+in `shard.sh` is always testkit, starts from what the first one's last case left
+in the engine, and its snapshot of `$CUBRID` keeps that for every case it runs.
+`engine-reset.sh` touches the two directories only when each holds a
+`.compare-scratch` file, so a `CUBRID` that is somebody's own install is never
+the one it deletes.
+
+`shard.sh` does not put the corpus back between the runners, and a case that
+leaves a file in its directory hands it to testkit. A shard whose verdicts differ
+is therefore run again by `shard-clean.sh`, which does. It snapshots the tree it
+is given, so give it the shard as shipped, not as `shard.sh` left it.
 
 ## The corpus both runners read
 

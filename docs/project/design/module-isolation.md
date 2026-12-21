@@ -147,7 +147,7 @@ sh runone.sh [-n] -r <testcase_retry_num+1> <case.ctl> <testcase_timeout_in_secs
 
 ### 2-5. 기록 (동결 출력)
 
-run 디렉터리의 파일은 **일곱 개**다 — shell 에 있는 `current_task_id`·`monitor_<env>.log`·`test-<category>.xml` 이 없다
+run 디렉터리의 파일은 **일곱 개**다 — shell 에 있는 `current_task_id`·`monitor_<env>.log`·JUnit 보고서(당시 `test-<category>.xml`, 지금은 `linux_<category>_<bits>_<build type>.xml`)가 없다
 (측정, `isolation-baseline.md` §2).
 
 | 파일 | 내용 | shell 과 다른 점 | 비교 등급 (안) |

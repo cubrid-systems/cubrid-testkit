@@ -2,8 +2,10 @@ package result
 
 import (
 	"bytes"
+	"github.com/cubrid-systems/cubrid-testkit/internal/junit"
 	"os"
 	"path/filepath"
+	"sort"
 	"strings"
 	"testing"
 	"time"
@@ -63,6 +65,7 @@ func TestPercentIsCQTs(t *testing.T) {
 // TestTheRecordsAreCQTs, which needs a real run; this one keeps the shape from
 // regressing without one.
 func TestTheRecordsOfASmallRun(t *testing.T) {
+	t.Setenv("HOSTNAME", "testhost")
 	ctp := t.TempDir()
 	corpus := filepath.Join(t.TempDir(), "cubrid-testcases", "sql") + "/"
 	write := func(path, body string) {
@@ -87,7 +90,7 @@ func TestTheRecordsOfASmallRun(t *testing.T) {
 	clock := time.Date(2026, 9, 11, 14, 8, 17, 0, time.Local)
 	r, err := OpenSQL(SQLRun{
 		CTPHome: ctp, Type: "sql", Alias: "sql", Bits: "64", Build: "11.5.0.2562-1642235",
-		Scenario: corpus, Mode: "release", XMLSummary: true,
+		Scenario: corpus, BuildType: "release", XMLSummary: true,
 		Cases:   []string{pass, fail, lone},
 		Answers: map[string]string{pass: AnswerPath(pass), fail: AnswerPath(fail)},
 		Serial:  true, Out: &out, Log: &log,
@@ -188,15 +191,38 @@ func TestTheRecordsOfASmallRun(t *testing.T) {
 			t.Errorf("main.info lacks %q:\n%s", want, info)
 		}
 	}
-	junit := read(filepath.Join(root, "linux_sql_64bit.xml"))
-	for _, want := range []string{
-		`<testsuite name="linux_sql_64bit_release" tests="2" failures="1">`,
-		`<testcase classname="linux_sql_64bit_release" name="sql/_01_a/cases/pass.sql" file="cubrid-testcases/sql/_01_a/cases/pass.sql" time="0.012"></testcase>`,
-		"time=\"1.500\">\n      <failure message=\"unexpected result\"><![CDATA[[Query]\nselect 2;\n[Diff]\n-3\n+2]]></failure>\n    </testcase>",
-	} {
-		if !strings.Contains(junit, want) {
-			t.Errorf("the JUnit report lacks %q:\n%s", want, junit)
-		}
+	// The JUnit report since #798 and #797: the build type in its name, and
+	// the case with no answer in it as skipped.
+	wantJUnit := `<?xml version="1.0" encoding="UTF-8"?>
+<testsuites tests="3" failures="1" errors="0" skipped="1" time="0.000">
+  <testsuite name="linux_sql_64bit_release" tests="3" failures="1" errors="0" skipped="1" time="0.000" timestamp="` +
+		clock.UTC().Format("2006-01-02T15:04:05") + `" hostname="testhost">
+    <properties>
+      <property name="ctp_version" value="0.9.2.003"/>
+      <property name="category" value="sql"/>
+      <property name="os" value="linux"/>
+      <property name="bits" value="64bit"/>
+      <property name="build_type" value="release"/>
+      <property name="cubrid_build" value="11.5.0.2562-1642235"/>
+    </properties>
+    <testcase classname="sql/_01_a/cases" name="sql/_01_a/cases/pass.sql" file="cubrid-testcases/sql/_01_a/cases/pass.sql" time="0.012"></testcase>
+    <testcase classname="sql/_01_a/cases" name="sql/_01_a/cases/fail.sql" file="cubrid-testcases/sql/_01_a/cases/fail.sql" time="1.500">
+      <failure message="unexpected result" type="UnexpectedResult"><![CDATA[[Query]
+select 2;
+[Diff]
+-3
++2]]></failure>
+    </testcase>
+    <testcase classname="sql/_02_b/_01_c/cases" name="sql/_02_b/_01_c/cases/lone.sql" file="cubrid-testcases/sql/_02_b/_01_c/cases/lone.sql" time="0.000">
+      <skipped message="no answer file"></skipped>
+    </testcase>
+  </testsuite>
+</testsuites>`
+	// The cases come in the order the summaries are walked, which is a Java
+	// Hashtable's over keys that hold this test's temporary directory -- CQT's
+	// order, and not the same from one run of this test to the next.
+	if junit := read(filepath.Join(root, "linux_sql_64bit_release.xml")); casesSorted(junit) != casesSorted(wantJUnit) {
+		t.Errorf("the JUnit report:\n%s\nwant, in some order:\n%s", junit, wantJUnit)
 	}
 	if si := read(filepath.Join(root, "summary.info")); !strings.HasPrefix(si, "<summary>\n  <childList>\n    <summary>\n      <parent reference=\"../../..\"/>") ||
 		strings.HasSuffix(si, "\n") || !strings.Contains(si, "<notRunList>") {
@@ -223,5 +249,71 @@ func TestTheRecordsOfASmallRun(t *testing.T) {
 	}
 	if !strings.HasSuffix(read(filepath.Join(root, "main.info")), "cubrid_rel:CUBRID 11.5.0 (x)\nuser:qa\nmachine:127.0.1.1\n") {
 		t.Error("run.sh's three lines were not appended")
+	}
+}
+
+// casesSorted puts a JUnit report's testcase elements in a fixed order and
+// leaves everything around them as it is.
+func casesSorted(report string) string {
+	const open, closing = "\n    <testcase ", "\n  </testsuite>"
+	i, j := strings.Index(report, open), strings.LastIndex(report, closing)
+	if i < 0 || j < i {
+		return report
+	}
+	cases := strings.Split(report[i+1:j], "\n    <testcase ")
+	for k := 1; k < len(cases); k++ {
+		cases[k] = "    <testcase " + cases[k]
+	}
+	sort.Strings(cases)
+	return report[:i+1] + strings.Join(cases, "\n") + report[j:]
+}
+
+// A case that left a core is an error in the report, with CQT's text; one
+// that only answered wrongly is a failure.
+func TestACoreIsAnErrorInTheReport(t *testing.T) {
+	s := &SQL{run: SQLRun{Failure: func(string) string { return "the text" }}}
+	file := "/x/cubrid-testcases/sql/_01/cases/c.sql"
+	c := s.junitCase(&sqlCase{file: file, shouldRun: true, ran: true, hasCore: true, ms: 9})
+	if c.Result != junit.Error || c.Type != "CoreDump" || c.Message != "core file found" || c.Body != "the text" {
+		t.Errorf("a core: %+v", c)
+	}
+	if c.Name != "sql/_01/cases/c.sql" || c.File != "cubrid-testcases/sql/_01/cases/c.sql" {
+		t.Errorf("name %q, file %q", c.Name, c.File)
+	}
+	c = s.junitCase(&sqlCase{file: file, shouldRun: true, ran: true})
+	if c.Result != junit.Failure || c.Type != "UnexpectedResult" {
+		t.Errorf("a wrong answer: %+v", c)
+	}
+}
+
+// A build whose cubrid_rel names no build type gets no report, as CQT's
+// writer fails and writes none; the run's other records are unaffected.
+func TestNoBuildTypeMeansNoReport(t *testing.T) {
+	ctp := t.TempDir()
+	corpus := filepath.Join(t.TempDir(), "cubrid-testcases", "sql") + "/"
+	lone := corpus + "_01_a/cases/lone.sql"
+	if err := os.MkdirAll(filepath.Dir(lone), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(lone, []byte("select 1;\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	var out bytes.Buffer
+	r, err := OpenSQL(SQLRun{CTPHome: ctp, Type: "sql", Alias: "sql", Bits: "64", Build: "11.5.0.1-abc",
+		Scenario: corpus, Cases: []string{lone}, Answers: map[string]string{}, Serial: true, Out: &out})
+	if err != nil {
+		t.Fatal(err)
+	}
+	r.Begin(nil)
+	c := SQLCase{File: lone, Index: 1, Total: 1, Start: time.Now()}
+	r.Starting(c)
+	if err := r.Case(c); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := r.End(); err != nil {
+		t.Fatal(err)
+	}
+	if m, _ := filepath.Glob(filepath.Join(r.Root(), "linux_*.xml")); len(m) != 0 {
+		t.Errorf("a report was written without a build type: %v", m)
 	}
 }

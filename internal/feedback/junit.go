@@ -1,154 +1,200 @@
 package feedback
 
 import (
-	"bufio"
 	"fmt"
 	"os"
+	"path/filepath"
+	"sort"
 	"strings"
 	"time"
+
+	"github.com/cubrid-systems/cubrid-testkit/internal/junit"
 )
 
-// junit writes test-<category>.xml.
+// report is the shell runner's JUnit report, as CTP's shell FeedbackFile writes
+// it since CUBRIDQA-1712 and CUBRIDQA-1709 (cubrid-testtools #798, #797).
 //
-// The file is JUnit XML, which is what makes a run's results readable by
-// something other than a person -- and the one output here that is consumed by a
-// machine rather than compared against a previous run. It is graded F2: the same
-// elements and attributes, not the same bytes, because CTP produced it through
-// IndentingXMLStreamWriter and matching that library's whitespace exactly would
-// be reproducing an accident.
-//
-// docs/project/concept/external-surface-freeze.md.
-type junit struct {
-	f        *os.File
-	w        *bufio.Writer
+// The file opens as linux_<category>.xml when the task starts and is renamed to
+// linux_<category>_<bits>_<build type>.xml when it is finished, from the tested
+// build's cubrid_rel; without one the name stays. It was test-<category>.xml
+// before #797. The writer is internal/junit, whose bytes are CTP's.
+type report struct {
+	x        *junit.Writer
+	suite    *junit.Suite
+	dir      string
 	category string
-
-	// suiteOpen is what CTP got wrong on a resumed run. writeTestSuiteStart was
-	// only reached from setTotalTestCase, which returns early in continue mode --
-	// so <testsuite> was never opened, cases were written as direct children of
-	// <testsuites>, and the close wrote one end-element too many. That throws, and
-	// because the flush and the close sit after it in the same block, the file was
-	// left short. Here the suite is opened on first use, whichever call gets there
-	// first, so the document is well-formed in both modes.
-	suiteOpen bool
-	closed    bool
+	rel      string
+	runs     map[string]*caseRuns
 }
 
-func openJUnit(path, category string) (*junit, error) {
-	f, err := os.Create(path)
+// Build is what the report says about the tested build, set before the task
+// starts.
+type Build struct {
+	// ID and Bits are the build id and "64bits" or "32bits", as
+	// main_snapshot.properties has them; Branch is testcase_git_branch.
+	ID, Bits, Branch string
+	// Rel is cubrid_rel's output, which names the finished report. Empty keeps
+	// the name it opened with.
+	Rel string
+}
+
+// caseRuns holds a retried case until all of its tries are in. A retry can be
+// handed out before the try that failed has reported, so the last try may
+// arrive first: it waits until the earlier tries it counts have come.
+type caseRuns struct {
+	earlier    map[int]junit.Case
+	last       *junit.Case
+	earlierFor int
+}
+
+func openReport(dir, category string, b Build, start time.Time) (*report, error) {
+	s := junit.NewSuite(category, start)
+	s.AddProperty("category", category)
+	s.AddProperty("os", "linux")
+	s.AddProperty("cubrid_build", b.ID)
+	s.AddProperty("bits", b.Bits)
+	s.AddProperty("testcase_branch", b.Branch)
+	x, err := junit.Create(filepath.Join(dir, "linux_"+category+".xml"), s)
 	if err != nil {
 		return nil, fmt.Errorf("test report: %w", err)
 	}
-	j := &junit{f: f, w: bufio.NewWriter(f), category: category}
-	fmt.Fprint(j.w, "<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n<testsuites>\n")
-	return j, nil
+	return &report{x: x, suite: s, dir: dir, category: category, rel: b.Rel, runs: map[string]*caseRuns{}}, nil
 }
 
-// suiteStart opens the suite element with the counts known at the time, which is
-// before any case has run. CTP wrote them there too, so they describe the pool
-// rather than the outcome.
-func (j *junit) suiteStart(tests, skipped int) {
-	if j == nil || j.suiteOpen {
+// passed, skipped and unknown are the three outcomes that are never retried.
+func (r *report) passed(ev CaseStop) {
+	r.record(ev.Case, junit.PassedCase(caseRelative(ev.Case, r.category), ev.Case, ev.Elapsed.Milliseconds()), ev.RetryCount)
+}
+
+func (r *report) skipped(ev CaseStop, message string) {
+	r.record(ev.Case, junit.SkippedCase(caseRelative(ev.Case, r.category), ev.Case, message), 0)
+}
+
+func (r *report) unknown(ev CaseStop) {
+	r.record(ev.Case, junit.Case{Name: caseRelative(ev.Case, r.category), File: ev.Case,
+		Millis: ev.Elapsed.Milliseconds(), Result: junit.Error,
+		Message: "Unknown test status", Type: "UnknownStatus"}, 0)
+}
+
+func (r *report) failed(ev CaseStop) {
+	r.record(ev.Case, r.failedRun(ev), ev.RetryCount)
+}
+
+// retried records a try that is going back into the queue. Only a failed one is
+// kept: it becomes a flakyFailure or rerunFailure of the case.
+func (r *report) retried(ev CaseStop) {
+	if ev.Success {
 		return
 	}
-	j.suiteOpen = true
-	fmt.Fprintf(j.w, "  <testsuite name=%s tests=%s skipped=%s timestamp=%s>\n",
-		attr(j.category), attr(fmt.Sprint(tests)), attr(fmt.Sprint(skipped)),
-		attr(javaDate(time.Now())))
+	c := r.runsOf(ev.Case)
+	c.earlier[ev.RetryCount] = r.failedRun(ev)
+	if c.last != nil && len(c.earlier) >= c.earlierFor {
+		r.write(ev.Case)
+	}
 }
 
-// testCase writes one case. An empty outcome is a pass, which in JUnit is a
-// testcase element with nothing inside it.
-func (j *junit) testCase(name, envID string, elapsed time.Duration, outcome, message, details string) {
-	if j == nil {
-		return
+// failedRun is a failed try: a core or a fatal error is an error, so is a
+// timeout, and anything else is a failure.
+func (r *report) failedRun(ev CaseStop) junit.Case {
+	c := junit.Case{Name: caseRelative(ev.Case, r.category), File: ev.Case, Millis: ev.Elapsed.Milliseconds()}
+	if junit.Trim(ev.ResultText) != "" {
+		c.Body = "\nEnvIdentify: " + ev.EnvID + "\nHostname: " + javaEnv("HOSTNAME") + "\n" + ev.ResultText + "\n"
 	}
-	j.suiteStart(0, 0)
-
-	fmt.Fprintf(j.w, "    <testcase classname=%s name=%s file=%s time=%s",
-		attr(caseURL(name, j.category)), attr(caseRelative(name, j.category)),
-		attr(name), attr(fmt.Sprintf("%g", elapsed.Seconds())))
-	if outcome == "" {
-		fmt.Fprint(j.w, "/>\n")
-		return
+	switch {
+	case ev.HasCore:
+		c.Result, c.Message, c.Type = junit.Error, "core file or fatal error found", "CoreDump"
+	case ev.TimedOut:
+		c.Result, c.Message, c.Type = junit.Error, "timeout", "Timeout"
+	default:
+		c.Result, c.Message, c.Type = junit.Failure, "Test failed", "TestFailure"
 	}
-	fmt.Fprint(j.w, ">\n")
-
-	fmt.Fprintf(j.w, "      <%s message=%s", outcome, attr(message))
-	switch outcome {
-	case "failure":
-		fmt.Fprintf(j.w, " type=%s", attr("TestFailure"))
-	case "error":
-		fmt.Fprintf(j.w, " type=%s", attr("UnknownStatus"))
-	}
-	if strings.TrimSpace(details) == "" {
-		fmt.Fprintf(j.w, "/>\n    </testcase>\n")
-		return
-	}
-	fmt.Fprint(j.w, ">")
-	fmt.Fprintf(j.w, "<![CDATA[\nEnvIdentify: %s\nHostname: %s\n%s\n]]>",
-		envID, orNull(os.Getenv("HOSTNAME")), cdataSafe(details))
-	fmt.Fprintf(j.w, "</%s>\n    </testcase>\n", outcome)
+	return c
 }
 
-func (j *junit) close() error {
-	if j == nil || j.closed {
-		return nil
+func (r *report) record(testCase string, last junit.Case, earlierFor int) {
+	c := r.runsOf(testCase)
+	c.last, c.earlierFor = &last, earlierFor
+	if len(c.earlier) >= earlierFor {
+		r.write(testCase)
 	}
-	j.closed = true
-	if j.suiteOpen {
-		fmt.Fprint(j.w, "  </testsuite>\n")
-	}
-	fmt.Fprint(j.w, "</testsuites>\n")
-	if err := j.w.Flush(); err != nil {
-		j.f.Close()
-		return err
-	}
-	return j.f.Close()
 }
 
-// attr renders an attribute value with quotes and the five escapes.
-func attr(v string) string {
-	r := strings.NewReplacer(
-		"&", "&amp;", "<", "&lt;", ">", "&gt;", `"`, "&quot;",
-		"\n", "&#10;", "\r", "&#13;", "\t", "&#9;",
-	)
-	return `"` + r.Replace(v) + `"`
-}
-
-// cdataSafe breaks up the one sequence a CDATA section cannot contain. A case's
-// output is arbitrary text and has no reason to avoid "]]>".
-func cdataSafe(s string) string { return strings.ReplaceAll(s, "]]>", "]]]]><![CDATA[>") }
-
-// caseURL is the classname attribute, which CTP filled with a GitHub link rather
-// than a class name. Whatever reads the report gets a clickable path to the case.
-func caseURL(testCase, category string) string {
-	rel, ok := relativeToCategory(testCase, category)
-	if !ok {
-		return testCase
+func (r *report) runsOf(testCase string) *caseRuns {
+	c := r.runs[testCase]
+	if c == nil {
+		c = &caseRuns{earlier: map[int]junit.Case{}}
+		r.runs[testCase] = c
 	}
-	return "https://github.com/CUBRID/cubrid-testcases-private-ex/blob/develop/" + rel
+	return c
 }
 
+// write adds the case with its earlier tries in try order. Surefire makes the
+// first failed try the case; CTP keeps the last, so gha-ci shows the log of
+// the try that decided it.
+func (r *report) write(testCase string) {
+	c := r.runs[testCase]
+	delete(r.runs, testCase)
+	tries := make([]int, 0, len(c.earlier))
+	for n := range c.earlier {
+		tries = append(tries, n)
+	}
+	sort.Ints(tries)
+	last := *c.last
+	for _, n := range tries {
+		last.Reruns = append(last.Reruns, c.earlier[n])
+	}
+	if err := r.x.Add(last); err != nil {
+		fmt.Fprintf(os.Stderr, "Error writing testcase: %v\n", err)
+	}
+}
+
+// close writes what is complete, drops tries whose last try never came -- the
+// case has no result to write -- and names the report after the tested build.
+// Cases still waiting are written in name order; CTP writes them in its
+// HashMap's, and reaching here at all needs a try whose report never came.
+func (r *report) close() error {
+	pending := make([]string, 0, len(r.runs))
+	for testCase, c := range r.runs {
+		if c.last != nil {
+			pending = append(pending, testCase)
+		}
+	}
+	sort.Strings(pending)
+	for _, testCase := range pending {
+		r.write(testCase)
+	}
+	r.runs = nil
+	r.suite.Millis = time.Since(r.suite.Start).Milliseconds()
+	// Named even when the close failed, as finalizeXmlWriter names it.
+	err := r.x.Close()
+	if bits, typ, ok := junit.ParseCubridRel(r.rel); ok {
+		named := filepath.Join(r.dir, "linux_"+r.category+"_"+bits+"_"+typ+".xml")
+		if rerr := r.x.Rename(named); rerr != nil {
+			fmt.Fprintf(os.Stderr, "Error naming XML file by cubrid_rel: %v\n", rerr)
+		}
+	}
+	return err
+}
+
+// javaEnv is what Java's string concatenation makes of System.getenv: "null"
+// for a variable that is not set, and the value -- empty or not -- for one
+// that is.
+func javaEnv(name string) string {
+	if v, ok := os.LookupEnv(name); ok {
+		return v
+	}
+	return "null"
+}
+
+// caseRelative is the case's name in the report: everything from the category
+// directory on, so a case reads the same whatever absolute path it was found
+// under. A path without that directory is kept whole.
 func caseRelative(testCase, category string) string {
-	rel, ok := relativeToCategory(testCase, category)
-	if !ok {
-		return testCase
-	}
-	return rel
-}
-
-// relativeToCategory trims everything before the category directory, so a case
-// reads the same whatever absolute path it was found under.
-func relativeToCategory(testCase, category string) (string, bool) {
 	if testCase == "" || category == "" {
-		return testCase, false
+		return testCase
 	}
 	if i := strings.Index(testCase, "/"+category+"/"); i != -1 {
-		return testCase[i+1:], true
+		return testCase[i+1:]
 	}
-	if strings.HasPrefix(testCase, category+"/") {
-		return testCase, true
-	}
-	return testCase, false
+	return testCase
 }

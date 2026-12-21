@@ -102,11 +102,19 @@ func TestTheRecordsAreCQTs(t *testing.T) {
 	}
 
 	// A failed case's text for the report is CQT's; here it is taken back out
-	// of the report CQT wrote.
+	// of the report CQT wrote. Since #797 the report's name ends in the build
+	// type, and a case that left a core is an error rather than a failure; a
+	// reference from before that is not comparable with what this writes.
+	refJUnit, _ := filepath.Glob(filepath.Join(ref, "linux_"+typ+"_"+bits+"bit_*.xml"))
+	if len(refJUnit) != 1 {
+		t.Fatalf("want one JUnit report named for its build type in %s, got %v", ref, refJUnit)
+	}
 	failures := map[string]string{}
-	for _, x := range regexp.MustCompile(`(?s)<testcase [^>]*name="([^"]*)"[^>]*>\s*<failure message="unexpected result"><!\[CDATA\[(.*?)\]\]></failure>`).
-		FindAllStringSubmatch(read(filepath.Join(ref, "linux_"+typ+"_"+bits+"bit.xml")), -1) {
-		failures[x[1]] = x[2]
+	for _, x := range regexp.MustCompile(`(?s)<testcase [^>]*name="([^"]*)"[^>]*>\s*<(?:failure|error) message="[^"]*" type="[^"]*"><!\[CDATA\[(.*?)\]\]></(?:failure|error)>`).
+		FindAllStringSubmatch(read(refJUnit[0]), -1) {
+		// The writer split any "]]>" across two sections; put it back, or it
+		// would be split twice.
+		failures[x[1]] = strings.ReplaceAll(x[2], "]]]]><![CDATA[>", "]]>")
 	}
 
 	st := &settings{scenario: scenario}
@@ -123,7 +131,7 @@ func TestTheRecordsAreCQTs(t *testing.T) {
 	calls := 0
 	r, err := result.OpenSQL(result.SQLRun{
 		CTPHome: ctpHome, Type: typ, Alias: info["category"], Bits: bits, Build: build,
-		Scenario: scenario, Mode: "release", XMLSummary: cfg.xmlSummary,
+		Scenario: scenario, BuildType: buildType(info["cubrid_rel"]), XMLSummary: cfg.xmlSummary,
 		AnswerInSummary: cfg.answerInSummary, QueryPlanAll: cfg.queryPlanAll,
 		Cases: cases.all, Answers: cases.answer, Serial: true, Out: &stdout,
 		Failure: func(file string) string {
@@ -202,6 +210,11 @@ func TestTheRecordsAreCQTs(t *testing.T) {
 			return nil
 		}
 		compared++
+		// The suite's start and duration are each run's own: both start just
+		// before "execute begin", which two runs never print at the same moment.
+		if path == refJUnit[0] {
+			a, b = suiteTimingMasked(a), suiteTimingMasked(b)
+		}
 		if a != b {
 			t.Errorf("%s differs: %s", rel, firstDifference(a, b))
 		}
@@ -227,6 +240,17 @@ func TestTheRecordsAreCQTs(t *testing.T) {
 	t.Logf("%d cases, %d files compared", len(cases.all), compared)
 }
 
+var (
+	suiteTiming = regexp.MustCompile(`(?m)^(<testsuites|  <testsuite) (.*?) time="[0-9.]*"(.*?)(?: timestamp="[^"]*")?`)
+	suiteHost   = regexp.MustCompile(`(?m)^(  <testsuite .*) hostname="[^"]*"`)
+)
+
+// suiteTimingMasked blanks time, timestamp and hostname on testsuites and
+// testsuite, and nothing on a testcase.
+func suiteTimingMasked(s string) string {
+	return suiteHost.ReplaceAllString(suiteTiming.ReplaceAllString(s, `$1 $2 time="-"$3`), `$1 hostname="-"`)
+}
+
 func firstDifference(a, b string) string {
 	i := 0
 	for i < len(a) && i < len(b) && a[i] == b[i] {
@@ -235,4 +259,20 @@ func firstDifference(a, b string) string {
 	lo := max(i-60, 0)
 	return "at byte " + strconv.Itoa(i) + ":\n  CQT:  " + strconv.Quote(a[lo:min(i+60, len(a))]) +
 		"\n  here: " + strconv.Quote(b[lo:min(i+60, len(b))])
+}
+
+// Two runs' reports differ in the suite's start and duration and in nothing
+// else the masking hides: a case's time is a verdict's and stays.
+func TestSuiteTimingIsMasked(t *testing.T) {
+	a := `<testsuites tests="1" failures="0" errors="0" skipped="0" time="1.234">
+  <testsuite name="linux_sql_64bit_release" tests="1" failures="0" errors="0" skipped="0" time="1.234" timestamp="2026-12-16T00:00:00" hostname="h">
+    <testcase classname="sql/a/cases" name="sql/a/cases/a.sql" file="cubrid-testcases/sql/a/cases/a.sql" time="0.012"></testcase>`
+	b := strings.NewReplacer(`time="1.234"`, `time="9.876"`, "00:00:00", "00:00:07", `hostname="h"`, `hostname="g"`).Replace(a)
+	if suiteTimingMasked(a) != suiteTimingMasked(b) {
+		t.Errorf("still different:\n%s\n%s", suiteTimingMasked(a), suiteTimingMasked(b))
+	}
+	c := strings.Replace(a, `time="0.012"`, `time="0.013"`, 1)
+	if suiteTimingMasked(a) == suiteTimingMasked(c) {
+		t.Error("a case's time was masked too")
+	}
 }

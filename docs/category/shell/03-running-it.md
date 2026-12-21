@@ -151,7 +151,7 @@ The result files are frozen: they are the same whichever runner produced them.
 | `test_status.data`, `check_local.log` | the verdicts |
 | `dispatch_tc_ALL.txt`, `dispatch_tc_FIN_local.txt` | the cases found, and the cases finished |
 | `feedback.log` | one block per case, with its checks and its diff |
-| `test-shell.xml` | JUnit, for CI |
+| `linux_shell_<bits>_<build type>.xml` | JUnit, for CI. Named after the tested build when the run ends; `linux_shell.xml` until then, and for good if the build cannot be read |
 | `main.info`, `summary_info` | the counters |
 | `patched.txt` | **this runner's own**, and absent unless a patch was applied |
 

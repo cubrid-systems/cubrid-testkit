@@ -247,7 +247,7 @@ parallelism -- the baseline ran over the 20 GB of leftovers that B-T12 is about.
 **What is left is the plan the queue is ordered by.** N workers on the shared
 queue is done; ordering that queue longest-first is not, and it is worth 18% at
 ten slots and 31% at sixteen -- measured over the smoke corpus's own durations,
-which `test-shell.xml` already records.
+which the shell JUnit report already records.
 
 ### A mount namespace per slot
 

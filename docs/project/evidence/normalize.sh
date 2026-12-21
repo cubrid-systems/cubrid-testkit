@@ -18,6 +18,8 @@ sed -E \
   -e 's/Elapse Time:[0-9]+/Elapse Time:<ELAPSED>/g' \
   -e 's/(time=")[0-9.e+-]+"/\1<ELAPSED>"/g' \
   -e 's/(timestamp=")[^"]*"/\1<DATE>"/g' \
+  -e 's/(hostname=")[^"]*"/\1<HOST>"/g' \
+  -e 's/^Hostname: .*/Hostname: <HOST>/' \
   -e 's/\bpid[= ][0-9]+/pid=<PID>/gi' \
   -e 's/\b[0-9]{3,7}\b/<NUM>/g' \
   -e 's/\b1[0-9]{9}\b/<EPOCH>/g' \

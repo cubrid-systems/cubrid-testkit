@@ -88,7 +88,7 @@ $CTP_HOME/sql/result/y2026/m9/schedule_linux_sql_64bit_<ddHHmmss><rnd>_<build>/
 ├── main.info              the counts, the build, the machine
 ├── summary.info           XStream's tree of the same
 ├── summary.xml            every case, its answer, its time, its verdict
-├── linux_sql_64bit.xml    the JUnit report
+├── linux_sql_64bit_<build type>.xml    the JUnit report, named for the build cubrid_rel reports
 └── sql/…/summary_info     per directory: totals, and a line per case
 ```
 

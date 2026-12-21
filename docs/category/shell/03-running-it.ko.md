@@ -152,7 +152,7 @@ status_http=8123      # 모든 인터페이스, 포트 8123
 | `test_status.data`, `check_local.log` | 판정들 |
 | `dispatch_tc_ALL.txt`, `dispatch_tc_FIN_local.txt` | 찾은 케이스들, 끝난 케이스들 |
 | `feedback.log` | 케이스마다 블록 하나. 점검들과 diff 를 담아 |
-| `test-shell.xml` | JUnit, CI 용 |
+| `linux_shell_<bits>_<build type>.xml` | JUnit, CI 용. 실행이 끝나면 테스트한 빌드의 이름을 붙인다. 그 전에는 `linux_shell.xml` 이고, 빌드를 읽지 못하면 그 이름 그대로 남는다 |
 | `main.info`, `summary_info` | 집계 |
 | `patched.txt` | **이 러너 자신의 것.** 패치가 적용되지 않았으면 아예 없다 |
 

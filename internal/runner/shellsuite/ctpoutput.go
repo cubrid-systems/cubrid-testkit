@@ -13,19 +13,17 @@ import "strings"
 // (file.encoding=UTF-8). So between the case and the log there are three
 // changes, and each one shows when the output is not plain text:
 //
-//   - A byte that is not UTF-8 becomes U+FFFD. Cases print EUC-KR (csql's
-//     Korean messages, the Korean in a case's own sed expressions), and CTP's
-//     logs carry replacement characters where testkit's carried the bytes.
-//   - "\r" ends a line, as "\n" and "\r\n" do. loaddb -v draws its progress with
-//     "\r"; under CTP each step is a line, and _15_backupdb's test_local.log was
-//     111,000 lines longer than testkit's.
+//   - A byte that is not UTF-8 becomes U+FFFD. Where a script prints EUC-KR,
+//     CTP's logs carry replacement characters and testkit's carried the bytes.
+//   - "\r" ends a line, as "\n" and "\r\n" do. Where a tool draws its progress
+//     with "\r", each step is a line under CTP, and its test_local.log was many
+//     times longer than testkit's.
 //   - Whitespace and control characters at either end are gone (String.trim).
 //     The monitor's "KILL TESTCASE TREE (x.sh):<pids>" kept the space after the
 //     last pid, in monitor_<envId>.log, which is a verdict file.
 //
 // All three were measured against JDK 8 (ctpoutput_test.go), and found by
-// comparing the two runners over shell/_01_utility
-// (docs/project/evidence/shell-gate-ctp-develop.md).
+// comparing the two runners (docs/project/evidence/shell-gate-ctp-develop.md).
 //
 // Over SSH only the first and the last happen. CTP's SSH path collects the
 // bytes, decodes them at once with ByteArrayOutputStream.toString, and trims

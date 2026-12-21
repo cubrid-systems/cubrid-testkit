@@ -18,11 +18,11 @@ func TestIsCaseWantsTheScriptNamedAfterItsDirectory(t *testing.T) {
 		want bool
 		why  string
 	}{
-		{"shell/_05_addition/loaddb_10001/cases/loaddb_10001.sh", true, "the shape every real case has"},
-		{"shell/_05_addition/recovery/cases/common.sh", false, "a helper sourced by the case"},
-		{"shell/_05_addition/csql_autocommit/cases/PrintInfo.sh", false, "the most common helper, 38 copies"},
-		{"shell/_05_addition/bug_sus583/cases/bug_sus495.sh", false, "another case's script left in the wrong directory"},
-		{"shell/_07_index/_01_deadlock/cases/tc_ds_01.sh", false, "a whole directory CTP never runs"},
+		{"shell/_01_alpha/case_a/cases/case_a.sh", true, "the shape every real case has"},
+		{"shell/_01_alpha/case_b/cases/common.sh", false, "a helper sourced by the case"},
+		{"shell/_01_alpha/case_c/cases/helper.sh", false, "a helper many cases carry a copy of"},
+		{"shell/_01_alpha/case_d/cases/case_e.sh", false, "another case's script left in the wrong directory"},
+		{"shell/_02_beta/_01_gamma/cases/other_01.sh", false, "a whole directory CTP never runs"},
 		{"a/b.sh", false, "too short to have a grandparent"},
 		{"cases/x.sh", false, "no grandparent either"},
 	}
@@ -34,15 +34,15 @@ func TestIsCaseWantsTheScriptNamedAfterItsDirectory(t *testing.T) {
 }
 
 func TestSplitDerivesTheDirectoryAndTheResultFile(t *testing.T) {
-	got, err := Split("shell/_01_utility/backupdb/cases/backupdb.sh")
+	got, err := Split("shell/_01_alpha/case_a/cases/case_a.sh")
 	if err != nil {
 		t.Fatal(err)
 	}
 	want := Case{
-		Path:   "shell/_01_utility/backupdb/cases/backupdb.sh",
-		Dir:    "shell/_01_utility/backupdb/cases",
-		Script: "backupdb.sh",
-		Result: "backupdb.result",
+		Path:   "shell/_01_alpha/case_a/cases/case_a.sh",
+		Dir:    "shell/_01_alpha/case_a/cases",
+		Script: "case_a.sh",
+		Result: "case_a.result",
 	}
 	if got != want {
 		t.Errorf("got %+v, want %+v", got, want)
@@ -53,13 +53,13 @@ func TestSplitDerivesTheDirectoryAndTheResultFile(t *testing.T) {
 // "cases" would send the worker to a directory that does not exist. Matching the
 // path segment gives the same answer on every real case and the right one here.
 func TestSplitIsNotFooledByCasesInsideAName(t *testing.T) {
-	const p = "shell/_05_addition/loadcases/cases/loadcases.sh"
+	const p = "shell/_01_alpha/loadcases/cases/loadcases.sh"
 
 	got, err := Split(p)
 	if err != nil {
 		t.Fatal(err)
 	}
-	if got.Dir != "shell/_05_addition/loadcases/cases" {
+	if got.Dir != "shell/_01_alpha/loadcases/cases" {
 		t.Errorf("Dir = %q, want the cases directory", got.Dir)
 	}
 
@@ -112,11 +112,11 @@ func TestParseExcluded(t *testing.T) {
 		"# a comment",
 		"-- another comment style",
 		"",
-		"  _05_addition/recovery  ",
+		"  _01_alpha/recovery  ",
 		"_11_pl/cases/",
 	}, "\n"))
 
-	want := []string{"_05_addition/recovery/", "_11_pl/cases/"}
+	want := []string{"_01_alpha/recovery/", "_11_pl/cases/"}
 	if !slices.Equal(out, want) {
 		t.Errorf("got %v, want %v", out, want)
 	}
@@ -124,23 +124,23 @@ func TestParseExcluded(t *testing.T) {
 
 func TestExcludeRemovesMatchesAndReportsThemBackwards(t *testing.T) {
 	cases := []string{
-		"shell/_05_addition/aaa/cases/aaa.sh",
-		"shell/_05_addition/recovery/cases/recovery.sh",
-		"shell/_05_addition/recovery2/cases/recovery2.sh",
-		"shell/_06_issues/bbb/cases/bbb.sh",
+		"shell/_01_alpha/aaa/cases/aaa.sh",
+		"shell/_01_alpha/recovery/cases/recovery.sh",
+		"shell/_01_alpha/recovery2/cases/recovery2.sh",
+		"shell/_02_beta/bbb/cases/bbb.sh",
 	}
-	kept, removed := Exclude(cases, []string{"_05_addition/recovery/", "_06_issues/"})
+	kept, removed := Exclude(cases, []string{"_01_alpha/recovery/", "_02_beta/"})
 
 	wantKept := []string{
-		"shell/_05_addition/aaa/cases/aaa.sh",
-		"shell/_05_addition/recovery2/cases/recovery2.sh",
+		"shell/_01_alpha/aaa/cases/aaa.sh",
+		"shell/_01_alpha/recovery2/cases/recovery2.sh",
 	}
 	if !slices.Equal(kept, wantKept) {
 		t.Errorf("kept %v, want %v", kept, wantKept)
 	}
 	wantRemoved := []string{
-		"shell/_05_addition/recovery/cases/recovery.sh",
-		"shell/_06_issues/bbb/cases/bbb.sh",
+		"shell/_01_alpha/recovery/cases/recovery.sh",
+		"shell/_02_beta/bbb/cases/bbb.sh",
 	}
 	if !slices.Equal(removed, wantRemoved) {
 		t.Errorf("removed %v, want %v", removed, wantRemoved)
@@ -172,7 +172,7 @@ func (fakeChannel) Close() error                              { return nil }
 func TestDiscoverFiltersHelpersAndSorts(t *testing.T) {
 	ch := fakeChannel{out: strings.Join([]string{
 		"shell/z/cases/z.sh",
-		"shell/a/cases/PrintInfo.sh",
+		"shell/a/cases/helper.sh",
 		"shell/a/cases/a.sh",
 		"",
 		"  shell/m/cases/m.sh  ",
@@ -353,18 +353,18 @@ func envOr(key, fallback string) string {
 // else.
 func TestIncludeKeepsOnlyWhatIsNamed(t *testing.T) {
 	cases := []string{
-		"/run/shell/_06_issues/_11_1h/bug_bts_4823/cases/bug_bts_4823.sh",
-		"/run/shell/_06_issues/_11_1h/bug_bts_4824/cases/bug_bts_4824.sh",
-		"/run/shell/_01_utility/_38_csql/csql2/cases/csql2.sh",
+		"/run/shell/_01_alpha/_02_beta/case_1/cases/case_1.sh",
+		"/run/shell/_01_alpha/_02_beta/case_2/cases/case_2.sh",
+		"/run/shell/_03_gamma/_04_delta/case_3/cases/case_3.sh",
 	}
 	kept, dropped := Include(cases, ParseExcluded(
-		"_06_issues/_11_1h/bug_bts_4823/cases/bug_bts_4823.sh\n_01_utility/_38_csql/csql2\n"))
+		"_01_alpha/_02_beta/case_1/cases/case_1.sh\n_03_gamma/_04_delta/case_3\n"))
 	if len(kept) != 2 || len(dropped) != 1 {
 		t.Fatalf("kept %d dropped %d: %v", len(kept), len(dropped), kept)
 	}
-	// The trailing slash ParseExcluded adds is what stops 4823 selecting 4824.
+	// The trailing slash ParseExcluded adds is what stops case_1 selecting case_2.
 	for _, c := range kept {
-		if strings.Contains(c, "4824") {
+		if strings.Contains(c, "case_2") {
 			t.Errorf("a longer name that merely starts the same was selected: %s", c)
 		}
 	}
@@ -372,8 +372,8 @@ func TestIncludeKeepsOnlyWhatIsNamed(t *testing.T) {
 	// The point of matching on a fragment: a list written against one scenario
 	// root still selects under another, which is what makes it work when the
 	// corpus has moved and the engine is a different build.
-	elsewhere := []string{"/somewhere/else/_01_utility/_38_csql/csql2/cases/csql2.sh"}
-	if kept, _ := Include(elsewhere, ParseExcluded("_01_utility/_38_csql/csql2\n")); len(kept) != 1 {
+	elsewhere := []string{"/somewhere/else/_03_gamma/_04_delta/case_3/cases/case_3.sh"}
+	if kept, _ := Include(elsewhere, ParseExcluded("_03_gamma/_04_delta/case_3\n")); len(kept) != 1 {
 		t.Error("a list from one root did not select the same case under another")
 	}
 

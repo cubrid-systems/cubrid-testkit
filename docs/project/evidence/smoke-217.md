@@ -1,7 +1,7 @@
 # The smoke corpus
 
 - **Date:** 2026-09-07
-- **What this is:** `_01_utility` in full — 217 cases rather than four — twice:
+- **What this is:** the smoke set in full — one family, 217 cases rather than four — twice:
   a first attempt that did not finish, and a second that did.
 - **Method:** `evidence/compare/`, one shard, ADR-013 normalisation.
 
@@ -15,7 +15,7 @@
 
 | | |
 |---|---|
-| Shard | `_01_utility`, 217 cases, the ADR-013 smoke set |
+| Shard | one family of the corpus, 217 cases, the ADR-013 smoke set |
 | CTP | **217/217** — 170 passed, 47 failed, exit 0, **4,101 s (68 min)** |
 | testkit | **stopped at 2/217**, no progress for 23 minutes, killed by hand |
 
@@ -28,12 +28,12 @@ as forbidding.
 
 ## 2. Why testkit stopped
 
-`_01_sqlx/bug_cubridsus2018`. **CTP ran the same case in 14 seconds.**
+On the second case, at a `cubrid server stop`. **CTP ran the same case in 14 seconds.**
 
 ```
-sh bug_cubridsus2018.sh
- └─ /bin/bash $init_path/cubrid server stop testdb
-     └─ cub_commdb -S testdb          hrtimer_nanosleep -- a retry loop
+sh <case>.sh
+ └─ /bin/bash $init_path/cubrid server stop <db>
+     └─ cub_commdb -S <db>            hrtimer_nanosleep -- a retry loop
 ```
 
 The monitor did its job: it fired at 600 seconds, and `feedback.log` carries the
@@ -118,7 +118,7 @@ That is a freeze question, and it is left open here rather than answered.
 
 ## 4. Why it was slow, which turned out not to be the runner
 
-Diagnosed after the run was stopped. `_01_sqlx/bug_cubridsus2018` runs in 21 seconds under CTP and
+Diagnosed after the run was stopped. The case it stopped on runs in 21 seconds under CTP and
 timed out under testkit, on the same machine in the same minute, so it was not machine state. It was
 the wrapper.
 
@@ -128,7 +128,7 @@ namespace**. PID 1 has to collect orphans. A shell does; a Go binary does not. C
 `cub_master` never learned that `cub_server` had exited and `cubrid server stop` polled through
 `cub_commdb -S` indefinitely. The zombies in §2 were the symptom, read at the time as debris.
 
-| `_01_sqlx/bug_cubridsus2018` | |
+| the case testkit stopped on | |
 |---|---|
 | CTP, `exec` wrapper | 21 s, `[NOK]` |
 | testkit, `exec` wrapper | **over 12 minutes**, hung |
@@ -175,20 +175,20 @@ Compared against the CTP tree from that morning:
 
 | CTP | testkit | case |
 |---|---|---|
-| NOK | OK | `_37_cubrid/_04_broker` |
-| NOK | OK | `_40_broker/_enhance_b5` |
-| NOK | OK | `_40_broker/itrack01` |
-| NOK | OK | `_40_broker/itrack02` |
-| OK | **NOK** | `_08_copydb/bug_xdbms_sus1210` |
+| NOK | OK | A, a broker case |
+| NOK | OK | B, a broker case |
+| NOK | OK | C, a broker case |
+| NOK | OK | D, a broker case |
+| OK | **NOK** | E, not a broker case |
 
 The four broker cases fail on CTP at `cubrid broker start: fail` and pass on
-testkit where the same line reads `success`. **Running `itrack01` under CTP again
+testkit where the same line reads `success`. **Running case C under CTP again
 a few hours later gives OK** — so CTP does not reproduce its own verdict here,
-and the cases belong with `_25_unstable` rather than in a smoke set: whether a
-broker starts depends on what else on the machine is holding a port, and this
-machine runs other CUBRID work continuously.
+and the cases belong with the unstable family ADR-013 counts separately rather
+than in a smoke set: whether a broker starts depends on what else on the machine
+is holding a port, and this machine runs other CUBRID work continuously.
 
-`_08_copydb/bug_xdbms_sus1210` points the other way and is **not explained**.
+Case E points the other way and is **not explained**.
 
 **The method has a hole and it is mine.** The CTP side is the 13:08 run and the
 testkit side is the 15:39 one, reused to save 68 minutes of re-running CTP for an
@@ -207,15 +207,15 @@ Each was re-run under both runners back to back, minutes apart rather than hours
 
 | case | CTP | testkit |
 |---|---|---|
-| `_40_broker/itrack01` | OK, 10 s | OK, 7 s |
-| `_08_copydb/bug_xdbms_sus1210` | OK, 41 s | OK, 35 s |
+| C, a broker case | OK, 10 s | OK, 7 s |
+| E | OK, 41 s | OK, 35 s |
 
 The broker case has a stronger result than agreement, and it does not involve
 testkit at all: **CTP returned NOK at 13:31 and OK at 16:40** on the same case,
 the same tree and the same machine. A runner that cannot reproduce its own
 verdict cannot be evidence about another runner's.
 
-`bug_xdbms_sus1210` only shows agreement in isolation, which is weaker: a case
+Case E only shows agreement in isolation, which is weaker: a case
 run on its own is not the same as a case run after two hundred others. It is not
 explained, only un-reproduced.
 
@@ -234,7 +234,7 @@ cannot be evidence that two runners differ.**
 So the gate needs a step it does not have. Before the comparison can judge, the
 corpus's own reproducibility has to be established -- run one runner twice over
 the shard and record which cases disagree with themselves. Those are counted
-separately, as `_25_unstable` already is, and for the same reason rather than as
+separately, as the unstable family already is, and for the same reason rather than as
 a convenience. Without that step every unstable case reads as a runner
 difference, which is what happened here.
 
@@ -246,7 +246,7 @@ hour apart.
 **Every case agrees.** 173 OK and 44 NOK both times, and the same cases in each
 column. The expectation going in was the opposite -- that §7 had found an
 unstable corpus -- and on this runner, in this window, it is not there. The only
-instability actually observed belongs to CTP: `itrack01` returned NOK at 13:31
+instability actually observed belongs to CTP: case C returned NOK at 13:31
 and OK at 16:40.
 
 That does not make the corpus stable, and the difference matters. Two agreeing

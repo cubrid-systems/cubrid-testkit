@@ -30,9 +30,9 @@ func writeFile(t *testing.T, path, body string) {
 func TestTheLookupUsesTheKeyTheIndexWasBuiltWith(t *testing.T) {
 	scenario := t.TempDir()
 	pdir := t.TempDir()
-	script := filepath.Join(scenario, "_06_issues", "_11_1h", "bug_bts_5106", "cases", "bug_bts_5106.sh")
+	script := filepath.Join(scenario, "_01_alpha", "_02_beta", "case_a", "cases", "case_a.sh")
 	writeFile(t, script, "echo hi\n")
-	writeFile(t, filepath.Join(pdir, "_06_issues~_11_1h~bug_bts_5106.patch"), "")
+	writeFile(t, filepath.Join(pdir, "_01_alpha~_02_beta~case_a.patch"), "")
 
 	p, err := patch.Load(pdir, scenario, ".sh", []string{script})
 	if err != nil {

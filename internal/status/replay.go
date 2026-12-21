@@ -21,8 +21,8 @@ import (
 // everything the page needs, in feedback.log, which is a frozen surface every
 // runner writes:
 //
-//	[OK]:  /path/_02_sqlx_init/x/cases/x.sh 5048 EnvId=local[slot0]
-//	01:42:55----/path/_02_sqlx_init/x/cases--- time=5
+//	[OK]:  /path/_01_alpha/x/cases/x.sh 5048 EnvId=local[slot0]
+//	01:42:55----/path/_01_alpha/x/cases--- time=5
 //
 // The verdict line carries the slot, the case and the elapsed milliseconds; the
 // line after it carries the wall clock the case finished at. Subtracting gives

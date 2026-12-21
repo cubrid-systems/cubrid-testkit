@@ -11,8 +11,8 @@
 # as a runner difference.
 #
 # What it produces is a list, and the list is the input to a decision that is not
-# this script's to make: an unstable case is counted separately, the way
-# _25_unstable already is, and that belongs in ADR-013 rather than here.
+# this script's to make: an unstable case is counted separately, the way the
+# unstable family already is, and that belongs in ADR-013 rather than here.
 #
 # Environment is shard.sh's, minus the runner choice: COMPARE_ENV, TESTKIT,
 # CONF, WRAP, and ENGINE_TAR.

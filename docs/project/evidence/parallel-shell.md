@@ -5,8 +5,8 @@
   slots, what was wrong with it, and what is still open. Written as a handover: everything below
   is either measured or explicitly marked as unmeasured.
 - **Corpus:** `cubrid-testcases-private-ex` at `afab9435`, engine `11.5.0.2545-b50dcc3`.
-  `_25_unstable` excluded — upstream does not judge it — leaving 3,244 cases after the daily
-  exclusion list and the `LINUX_NOT_SUPPORTED` macro.
+  The unstable family (ADR-013) excluded — upstream does not judge it — leaving 3,244 cases after
+  the daily exclusion list and the `LINUX_NOT_SUPPORTED` macro.
 
 ---
 
@@ -95,7 +95,7 @@ slots) against 47/3,120 = 1.5% here.
 
 ### 4b. Where the ceiling and the slots stop
 
-Measured on `_01_utility` (213 cases) with `data_buffer_size=64M`, `log_buffer_size=4M`:
+Measured on the smoke family (213 cases) with `data_buffer_size=64M`, `log_buffer_size=4M`:
 
 | slots | wall | peak load (16 cores) |
 |---|---|---|
@@ -133,8 +133,8 @@ Shrinking the buffers is what made 16+ slots possible at all: 24 × 768 MB of en
   **Fixed 2026-09-11:** each run makes its root with `MkdirTemp` and removes it when the slots
   close. The fallback `CUBRID_TMP` (`/var/tmp/tk<pid>`, used only when `$CUBRID` is too deep for a
   socket path) is still keyed on the pid.
-- **`cbrd_26328` hangs** on `csql ... call [CHANGE].test_proc()` — an unsubstituted placeholder —
-  for 25 minutes until the timeout. Plan says 43 s.
+- **One case hangs** on a `csql` call that still holds an unsubstituted placeholder, for 25 minutes
+  until the timeout. Plan says 43 s.
 - **20 `cases/` directories hold a `.sh` whose name does not match the directory**, so those cases
   are never discovered. A coverage hole, measured at 13 in this corpus.
 - **The comment in `dispatch.go` and `corpus.go` claiming "15 of 217 directories hold more than one
@@ -153,7 +153,7 @@ Shrinking the buffers is what made 16+ slots possible at all: 24 × 768 MB of en
 
 `TESTKIT_SLOT_VOLATILE=1` took eight sql slots from 1,131 s to 338–394 s, by making the log flush
 every commit waits on a no-op (`sql-native.md` §3). The same switch on shell, in the `regr` sandbox:
-`_01_utility`, eight slots, the slot root on `/data`, no `scenario_ram_mb`, run twice.
+the smoke family, 217 cases, eight slots, the slot root on `/data`, no `scenario_ram_mb`, run twice.
 
 | | wall | OK / NOK | writes to sdb | flushes | sdb busy |
 |---|---:|---:|---:|---:|---:|
@@ -167,15 +167,15 @@ writes; the flushes did not move. The verdicts did not either — the same 61 ca
 
 Where the switch can reach shell is the disk lane of a split (`lane_slow_*`), whose corpus overlay is
 mounted per slot with its upper on disk; with `scenario_ram_mb` alone the upper is a tmpfs, whose
-syncs cost nothing already. What this run also shows: `_01_utility` writes 188 GB in 24 minutes —
-`createdb`'s volumes, 512 MB each here — and keeps the disk 95% busy, so it is bound by how much it
+syncs cost nothing already. What this run also shows: those 217 cases write 188 GB in 24 minutes —
+`createdb`'s volumes, 512 MB each here — and keep the disk 95% busy, so the run is bound by how much it
 writes as well as by the syncs.
 
 **So every slot got a corpus overlay on disk: `scenario_disk=on`.** Each slot sees the corpus
 through an overlay of its own, its upper in the slot's directory under `TESTKIT_SLOT_ROOT`; the
 corpus on disk is unchanged. The same cases, slots and disk, two more runs:
 
-| `_01_utility`, 8 slots | wall | OK / NOK | writes to sdb | flushes | sdb busy |
+| 217 cases, 8 slots | wall | OK / NOK | writes to sdb | flushes | sdb busy |
 |---|---:|---:|---:|---:|---:|
 | in place | 1,426 s | 156 / 61 | 188 GB | 139,115 | 95% |
 | in place, `volatile` | 1,401 s | 156 / 61 | 187 GB | 139,155 | 95% |
@@ -188,16 +188,16 @@ corpus on disk is unchanged. The same cases, slots and disk, two more runs:
   again before the kernel writes it back leaves nothing to write: 188 GB became 64, and the syncs
   went from 139,000 to 3,000. 2.6 times faster, the lowest available memory 15.3 GB, and at most
   3.4 GB waiting to be written.
-- **Verdicts.** No new failure. One case, `_15_backupdb/itrack_10002`, fails in the three slow runs
-  and passes in the fast one; it fails at its client-server multi-threaded backups (`-C -t 2`,
-  steps 55–59). Why it passes when the run is faster is not established.
+- **Verdicts.** No new failure. One case fails in the three slow runs and passes in the fast one; it
+  fails at its client-server multi-threaded backups. Why it passes when the run is faster is not
+  established.
 
 ---
 
 ## 6. The whole corpus at develop head (2026-09-14)
 
 §5 left one thing unmeasured: `scenario_disk` and `volatile` over the **whole** shell corpus rather
-than `_01_utility`. This is that run, and the first time everything under it is at upstream's head.
+than one family. This is that run, and the first time everything under it is at upstream's head.
 
 | | |
 |---|---|
@@ -209,7 +209,7 @@ than `_01_utility`. This is that run, and the first time everything under it is 
 
 | | |
 |---|---:|
-| judged | **3,216** (261 excluded: `_25_unstable`, the daily list, this machine's two) |
+| judged | **3,216** (261 excluded: the unstable family, the daily list, this machine's two) |
 | **passed / failed** | **3,184 / 32** |
 | wall | **9,722 s** (162 min) |
 | writes to sdb | 560 GB |
@@ -244,10 +244,10 @@ Re-run alone, one slot, no volatile, they split three ways:
 
 | | cases | |
 |---|---:|---|
-| reproduce alone | 7 | counters, page counts and statistics: `cbrd_20145_1` (`Num_page_locks_acquired` 27 vs 25), `cbrd_20149_xasl`, `cbrd_24644`, `bug_bts_11649`, `bug_bts_8934_3`, `bug_bts_9411_5`, `CUBRID_LANG_EUCKR`. Engine and answers are both at develop head, so this is upstream's to settle |
-| unstable on their own | 1 | `cbrd_25080` failed 4 of 5 runs **alone**: the optimizer picks `temp(order by)` over the index's order, a cost decision, and costs come from the sampled statistics `CBRD-26959` introduced |
-| not reproduced in a small tree | 1 | `cbrd_23732` passes alone and at 8 slots in a 9-case tree; it fails only in the full run |
-| the machine's own | 2 | `cbrd_24911`, `cbrd_26501` drive CUBRID Manager, which this machine cannot build. Now on `cubrid-testkit-patches/machine-exclusions/no-cubrid-manager.txt` |
+| reproduce alone | 7 | counters, page counts and statistics, such as `Num_page_locks_acquired` 27 vs 25. Engine and answers are both at develop head, so this is upstream's to settle |
+| unstable on their own | 1 | failed 4 of 5 runs **alone**: the optimizer picks `temp(order by)` over the index's order, a cost decision, and costs come from the sampled statistics `CBRD-26959` introduced |
+| not reproduced in a small tree | 1 | passes alone and at 8 slots in a 9-case tree; it fails only in the full run |
+| the machine's own | 2 | both drive CUBRID Manager, which this machine cannot build. Now on `cubrid-testkit-patches/machine-exclusions/no-cubrid-manager.txt` |
 | timing and state | the rest | empty variables in comparisons, an `expect` pager interaction, a `sleep` loop's log |
 
 **A wrong turn worth recording.** The first read blamed the 16-slot load, because the failures
@@ -262,12 +262,12 @@ cheap check that settled it — the same case alone, five times — should have 
 |---|---:|
 | total written | **21,449 s (6.0 h)** in 2,521 calls |
 | cases with any | 704 (20%) |
-| in `_06_issues` | 16,351 s — **76%** |
+| in the largest family | 16,351 s — **76%** |
 | top 5 cases | 38% |
 | top 25 | 57% |
 | **top 100** | **81%** |
 
-Two cases sleep an hour each (`bug_bts_14506`, `bug_bts_14441`) against a 720 s timeout, so they are
+Two cases sleep an hour each against a 720 s timeout, so they are
 killed mid-sleep and hold a slot for the whole of it. A static count is a floor — a `sleep` in a loop
 is counted once — and CTP's own `init_path` sleeps in 13 more places that every case pays.
 
@@ -281,22 +281,22 @@ Six hours of sleep over 8 slots is 45 minutes before a single query runs, which 
 Re-running ADR-013 on `impl_sql` produced a dirty report and, next to `main` on the same shard, a
 difference that looked like a regression:
 
-| `_02_sqlx_init`, 8 cases | `main` | `impl_sql` |
+| one shard, 8 cases | `main` | `impl_sql` |
 |---|---|---|
-| verdicts | every case agrees | **1 disagrees** (`_06_media_failures_supported/itrack_10001`) |
+| verdicts | every case agrees | **1 disagrees** |
 | `feedback.log`, new lines | 6-11 | **510** |
 
 It was not one. `shard.sh` runs the two runners **over the same tree, in place**, CTP first and
 testkit second, so a case that leaves a database behind hands it to testkit — and contamination and
 a difference between the runners produce the same report. The 510 lines say so in their own words:
 `Could not connect to master server` (98), `cubrid broker stop: fail` (36),
-`Database "qadb" is unknown` (13) on testkit's side, against
-`Volume "…mydb_vinf" already exists` on CTP's.
+`Database "…" is unknown` (13) on testkit's side, against
+`Volume "…_vinf" already exists` on CTP's.
 
 [`shard-clean.sh`](compare/shard-clean.sh) is `shard.sh` with the scenario restored from a tar
 between the two runs, and the registry emptied with it. Same branch, same shard, same order:
 
-| `_02_sqlx_init`, 8 cases | in place | restored |
+| the same shard | in place | restored |
 |---|---|---|
 | `impl_sql` verdicts | 1 disagrees | **every case agrees** |
 | `impl_sql` `feedback.log`, new lines | 510 | **6 / 0 / 6 / 11** |
@@ -305,7 +305,7 @@ between the two runs, and the registry emptied with it. Same branch, same shard,
 
 Restored, the two binaries are **indistinguishable** — the same verdicts and the same four counts.
 What is left is on both and therefore older than this branch: one line in `check_local.log`
-(testkit checks for `expect` and CTP does not) and `GetParameter.exp` noise.
+(testkit checks for `expect` and CTP does not) and noise from a case's `expect` script.
 
 **The lesson is about the harness, not the branch.** An in-place comparison cannot tell a runner's
 behaviour from what the previous runner left, and it always blames the second one. Use

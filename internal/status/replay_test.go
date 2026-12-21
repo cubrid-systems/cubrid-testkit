@@ -13,14 +13,14 @@ import (
 // The replay reads what a run already wrote. This is feedback.log's real shape:
 // a verdict line carrying the slot, the case and the elapsed milliseconds, and
 // the line after it carrying the wall clock the case finished at.
-const feedbackSample = `[OK]:  /x/shell/_02_sqlx_init/a/cases/a.sh 5048 EnvId=local[slot0]
+const feedbackSample = `[OK]:  /x/shell/_01_alpha/a/cases/a.sh 5048 EnvId=local[slot0]
 a-1 : OK
-01:42:55----/x/shell/_02_sqlx_init/a/cases--- time=5
-[NOK]: TRY-> = 0 /x/shell/_06_issues/b/cases/b.sh 12000 EnvId=local[slot3]
+01:42:55----/x/shell/_01_alpha/a/cases--- time=5
+[NOK]: TRY-> = 0 /x/shell/_02_beta/b/cases/b.sh 12000 EnvId=local[slot3]
 b-1 : NOK it did not work
-01:42:58----/x/shell/_06_issues/b/cases--- time=12
-[OK]:  /x/shell/_38_csql/c/cases/c.sh 1500 EnvId=local[slot0]
-01:43:10----/x/shell/_38_csql/c/cases--- time=2
+01:42:58----/x/shell/_02_beta/b/cases--- time=12
+[OK]:  /x/shell/_03_gamma/c/cases/c.sh 1500 EnvId=local[slot0]
+01:43:10----/x/shell/_03_gamma/c/cases--- time=2
 `
 
 func TestParseFeedbackRecoversTheRun(t *testing.T) {
@@ -187,7 +187,7 @@ func TestAReplayCanShowWhatACaseDid(t *testing.T) {
 	if lastBoard.detail == nil {
 		t.Fatal("a replay board was not told where its feedback.log is")
 	}
-	got := lastBoard.detail.block("/x/shell/_06_issues/b/cases/b.sh")
+	got := lastBoard.detail.block("/x/shell/_02_beta/b/cases/b.sh")
 	if !strings.Contains(got, "NOK it did not work") {
 		t.Errorf("the failing case's block did not come back:\n%s", got)
 	}

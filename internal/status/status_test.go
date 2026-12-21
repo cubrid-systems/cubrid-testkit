@@ -55,8 +55,8 @@ func TestItSaysWhichSlotIsOnWhat(t *testing.T) {
 	defer stop()
 	base := "http://" + addr
 
-	b.Begin("slot0", "/x/scenario/_01_utility/_01_sqlx/a/cases/a.sh")
-	b.Begin("slot1", "/x/scenario/_01_utility/_02_csql/b/cases/b.sh")
+	b.Begin("slot0", "/x/scenario/_01_alpha/_01_beta/a/cases/a.sh")
+	b.Begin("slot1", "/x/scenario/_01_alpha/_02_gamma/b/cases/b.sh")
 
 	v := get(t, base)
 	if len(v.Slots) != 2 {
@@ -69,7 +69,7 @@ func TestItSaysWhichSlotIsOnWhat(t *testing.T) {
 		t.Errorf("slot0 is not reported as running its case: %q", v.Slots[0].Case)
 	}
 
-	b.End("slot0", "/x/scenario/_01_utility/_01_sqlx/a/cases/a.sh", false)
+	b.End("slot0", "/x/scenario/_01_alpha/_01_beta/a/cases/a.sh", false)
 	v = get(t, base)
 	if v.Done != 1 || v.NOK != 1 || v.OK != 0 {
 		t.Errorf("a failed case is counted as done=%d ok=%d nok=%d", v.Done, v.OK, v.NOK)
@@ -420,7 +420,7 @@ func TestEverySlotIsInTheTableBeforeItFinishesAnything(t *testing.T) {
 		b.Lane(s, "tmpfs")
 	}
 	b.Lane("slot2", "disk")
-	b.Begin("slot2", "/x/_15_backupdb/c/cases/c.sh") // a long case, nothing finished
+	b.Begin("slot2", "/x/_01_alpha/c/cases/c.sh") // a long case, nothing finished
 
 	v := b.snapshot()
 	if len(v.Slot) != 3 {
@@ -505,8 +505,8 @@ func TestTheTemplateCachePanelReadsTheStore(t *testing.T) {
 		os.WriteFile(filepath.Join(d, ".origin"), []byte(origin+"\n"), 0o644)
 		os.WriteFile(filepath.Join(d, "db"), make([]byte, bytes), 0o644)
 	}
-	mk("aaaa1111", 7, "/x/scenario/_06_createdb/itrack_10001/cases", 3<<20)
-	mk("bbbb2222", 2, "/x/scenario/_17_loaddb/itrack_10007/cases", 1<<20)
+	mk("aaaa1111", 7, "/x/scenario/_01_alpha/case_a/cases", 3<<20)
+	mk("bbbb2222", 2, "/x/scenario/_02_beta/case_b/cases", 1<<20)
 	// The store's own bookkeeping must not be counted as a template.
 	os.WriteFile(filepath.Join(store, ".plan"), []byte("aaaa1111\n"), 0o644)
 	os.WriteFile(filepath.Join(store, ".lk.aaaa1111"), nil, 0o644)
@@ -550,7 +550,7 @@ func TestTheTemplateCachePanelReadsTheStore(t *testing.T) {
 		t.Errorf("most-used first is not what came back: %+v", v.Top)
 	}
 	// The origin is named the way the rest of the page names cases.
-	if v.Top[0].Origin != "_06_createdb/itrack_10001" {
+	if v.Top[0].Origin != "_01_alpha/case_a" {
 		t.Errorf("origin is %q, want the family and the case", v.Top[0].Origin)
 	}
 }
@@ -697,22 +697,22 @@ func TestTheMachinePanelReportsRealNumbers(t *testing.T) {
 }
 
 // The page names a case from its family down. "The last two segments" was right
-// only while the scenario root was _01_utility, and it silently dropped the
-// family the moment the whole corpus was run -- _06_issues/_14_1h/bug_bts_12352
-// rendered as "_14_1h/bug_bts_12352", and a sub-family on its own says nothing
+// only while the scenario root was one family, and it silently dropped the
+// family the moment the whole corpus was run -- _01_alpha/_02_beta/case_a
+// rendered as "_02_beta/case_a", and a sub-family on its own says nothing
 // about which family it is in. The rule is in the page's script; this pins the
 // convention it depends on.
 func TestFamilyOfFindsTheFamilyAtAnyDepth(t *testing.T) {
 	for in, want := range map[string]string{
-		// Two levels: _06_issues is half the corpus, so the sub-family is the
+		// Two levels: one family is half the corpus, so the sub-family is the
 		// grouping that says anything.
-		"/x/shell/_06_issues/_14_1h/bug_bts_12352/cases/bug_bts_12352.sh": "_06_issues/_14_1h",
-		"/x/shell/_01_utility/_16_restoredb/itrack_10001/cases/i.sh":      "_01_utility/_16_restoredb",
+		"/x/shell/_01_alpha/_02_beta/case_a/cases/case_a.sh": "_01_alpha/_02_beta",
+		"/x/shell/_03_gamma/_04_delta/case_b/cases/i.sh":     "_03_gamma/_04_delta",
 		// One level, which is what a run rooted at a family looks like.
-		"/x/scenario/_38_csql/csql2/cases/csql2.sh": "_38_csql",
+		"/x/scenario/_04_delta/case_c/cases/case_c.sh": "_04_delta",
 		// It must not descend into a case: these two look like families and are
-		// directories inside bug_bts_13649.
-		"/x/shell/_06_issues/_14_1h/bug_bts_13649/_01_show_log_header/_01_basic_log/cases/_01_basic_log.sh": "_06_issues/_14_1h",
+		// directories inside case_d.
+		"/x/shell/_01_alpha/_02_beta/case_d/_01_first/_01_inner/cases/_01_inner.sh": "_01_alpha/_02_beta",
 		"/no/family/here/cases/x.sh": "(other)",
 	} {
 		if got := familyOf(in); got != want {

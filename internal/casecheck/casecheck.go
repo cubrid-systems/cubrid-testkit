@@ -6,10 +6,10 @@
 // pass, and a green verdict from a case that was incapable of red is worse than
 // no case at all, because it occupies the place where coverage is believed to be.
 //
-// One was found by hand while reading the HA corpus: `_22_ha/bug_xdbms3769`
-// calls `wirte_nok` where it means `write_nok`, so the branch that reports its
-// third comparison failing is a command that does not exist. Nothing looked for
-// more, which is what this package is (`design/module-ha.md` P7).
+// One was found by hand while reading the HA corpus: a case misspells
+// `write_nok`, so the branch that reports one of its comparisons failing is a
+// command that does not exist. Nothing looked for more, which is what this
+// package is (`design/module-ha.md` P7).
 //
 // It reads the corpus and the helper library and runs no case. There is no
 // engine, no database and no machine involved, which is the point: this is the
@@ -82,7 +82,7 @@ var commandSep = regexp.MustCompile("[;&|`(){}]|\\$\\(|\\b(?:then|else|elif|do|f
 // The opposite direction from word, and for the opposite reason: reporting a
 // typo is an accusation, so it has to be under-approximate. Two false positives
 // came out of not doing this, both from matching an identifier anywhere --
-// `db_stats=` is an assignment and `exec_csql.exp` is a filename handed to
+// `db_stats=` is an assignment and `exec_sqls.exp` is a filename handed to
 // expect, and neither is a call to anything.
 func commandWords(code string) []string {
 	var out []string
@@ -231,7 +231,7 @@ func (h *Helpers) Check(path, body string) []Finding {
 // misspelt reports a word one typo away from a verdict call that is not itself
 // anything the case can call.
 //
-// One edit, with transposition counted as one: `wirte_nok` is two substitutions
+// One edit, with transposition counted as one: `wrtie_nok` is two substitutions
 // away from `write_nok` and one transposition, and transposition is the typo
 // people actually make. Two edits was tried and matched ordinary words.
 func (h *Helpers) misspelt(path string, line int, code string, own map[string]bool) []Finding {

@@ -166,7 +166,7 @@ CTP 가 그랬듯 직렬이다. 직접 적은 값은 머신이 무엇이든 적�
 말해준 다음에 손이 가는 물건이다:
 
 ```bash
-testkit run-shell --loop --maxloop 200 _01_utility/_38_csql/csql1
+testkit run-shell --loop --maxloop 200 my_family/my_case
 testkit run-shell -h
 ```
 

@@ -104,7 +104,7 @@ Phase 4 정밀 분석에서 새로 도출된 *ADR 후보 5개* (`dd37383`):
 
 **케이스 형식 (case-formats.md):**
 - 모듈마다 케이스 형식 다름 (`.sql` / `.ctl` / `.sh`)
-- shell-format 이 가장 광범위 (shell + HA + RQG + shell_ext + shell_heavy + longcase + manually)
+- shell-format 이 가장 광범위 (shell + HA + RQG + shell_ext + shell_heavy + longcase + 수동 절차)
 - testcases 3 레포 모두 접근 확보 (HA/interface/longcase/shell_ext + 공개 + private-ex)
 
 ### 3-2. Phase 4 정밀 분석 결과

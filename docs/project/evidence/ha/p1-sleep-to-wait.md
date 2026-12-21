@@ -16,16 +16,16 @@
 
 | case | baseline | with waits | Δ | sleep removed |
 |---|---|---|---:|---:|
-| `_22_ha/bug_xdbms2707` | **OK** 96.6 s | **OK** 61.6 s | **−35.0 s** | 30 + 5 |
-| `_22_ha/bug_xdbms3769` | **OK** 75.2 s | **OK** 62.8 s | **−12.4 s** | 5 + 5 + 5 |
-| `_22_ha/bug_xdbms3700` | **NOK** 48.5 s | **NOK** 50.8 s | +2.4 s | none reached (§4) |
-| `_12_bts_issue/bug_bts_12550` | **OK** 147.9 s | **OK** 120.8 s | **−27.1 s** | 30 |
+| A | **OK** 96.6 s | **OK** 61.6 s | **−35.0 s** | 30 + 5 |
+| B | **OK** 75.2 s | **OK** 62.8 s | **−12.4 s** | 5 + 5 + 5 |
+| C | **NOK** 48.5 s | **NOK** 50.8 s | +2.4 s | none reached (§4) |
+| D | **OK** 147.9 s | **OK** 120.8 s | **−27.1 s** | 30 |
 | **whole run** | 3 OK / 1 NOK · **389 s** | 3 OK / 1 NOK · **316 s** | **−73 s (−18.8 %)** | |
 
 **Every verdict is the same one.** The same three cases pass and the same case fails, in the same
 dispatch order. That is the whole of what P1 claims, and it held.
 
-**The arithmetic closes.** 80 seconds of `sleep` actually executed — 3700 never reaches its 30, §4 —
+**The arithmetic closes.** 80 seconds of `sleep` actually executed — case C never reaches its 30, §4 —
 and 72.1 seconds came back. So **six `wait_for_slave` calls cost 7.9 seconds, about 1.3 seconds
 each**, against the 5 to 30 they replaced. The per-case deltas sum to −72.1 s against a run-level
 −73 s, so the time that went missing is the sleep and not something else.
@@ -54,31 +54,24 @@ Three sleeps were left in, and the reason is that they answer a different questi
 
 | left alone | what it waits for |
 |---|---|
-| `bug_xdbms3700:42` — `sleep 40` | a `cub_admin` **process** to appear in `ps`. Not replication |
-| `bug_bts_12550:6` — `sleep 30` | nothing. It sits immediately after `setup_ha_environment`, which already polls `changemode` until active |
-| `bug_bts_12550:18` — `sleep 30` | nothing. It sits before a local `sed` on files already written |
+| case C — `sleep 40` | a `cub_admin` **process** to appear in `ps`. Not replication |
+| case D, the first — `sleep 30` | nothing. It sits immediately after `setup_ha_environment`, which already polls `changemode` until active |
+| case D, the last — `sleep 30` | nothing. It sits before local work on files already written |
 
 Deleting a sleep that guards nothing is a **stronger and different claim** than replacing a sleep
 with a wait. Mixing them would have made this measurement answer neither question, so the
 conservative 110 seconds were targeted and 60 were left on the table. The saving above is therefore
 a floor.
 
-`bug_bts_12550` is the case worth reading. It calls `wait_for_slave` at line 9 — the right helper,
+Case D is the one worth reading. It calls `wait_for_slave` — the right helper,
 already there — and sleeps 30 seconds on either side of it for nothing.
 
 ## 4. The failure is the environment's, and it is honest
 
-`bug_xdbms3700` is NOK in both runs, and not because of the engine. Its first check is
-
-```sh
-slave_cmd "ulimit -c" > console.log
-cnt=`cat console.log | grep -v grep | grep unlimited | wc -l`
-if [ $cnt -eq 1 ]; then write_ok; else write_nok; finish; exit; fi
-```
-
-The slave's soft core limit is 0, so the case writes NOK and **exits at line 19** — thirteen lines
-above the `sleep 30` this experiment would have replaced. It contributes a verdict to the comparison
-and nothing to the timing, and it is left in the sample rather than swapped out, because choosing
+Case C is NOK in both runs, and not because of the engine. Its first check is that the slave's core
+file size limit is `unlimited`. The slave's soft limit is 0, so the case writes NOK and **exits
+there**, before the `sleep 30` this experiment would have replaced. It contributes a verdict to the
+comparison and nothing to the timing, and it is left in the sample rather than swapped out, because choosing
 the sample after seeing the results is how a measurement stops meaning anything.
 
 It is also a requirement `preflight.sh` did not know about. The slave's hard limit is `unlimited`,

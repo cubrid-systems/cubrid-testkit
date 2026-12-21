@@ -31,7 +31,7 @@ import (
 // what a reclaim drops -- see Corpus.Retire. The format is one line per
 // directory, biggest first:
 //
-//	4820 /path/to/scenario/_06_issues/_11_1h/bug_bts_4823/cases
+//	4820 /path/to/scenario/my_family/my_case/cases
 //
 // A run measures a directory once, when it retires, and the figure replaces
 // what an earlier run recorded. It is a measurement of the corpus under this

@@ -24,13 +24,13 @@
 
 <text class="mono dim" x="570" y="56">[ENV START] env1</text>
 
-<text class="mono txt" x="570" y="76">[TESTCASE] _01_utility/backupdb</text>
+<text class="mono txt" x="570" y="76">[TESTCASE] _01_alpha/first_case</text>
 <text class="mono ok"  x="800" y="76">[OK]</text>
 
-<text class="mono txt" x="570" y="94">[TESTCASE] _06_issues/bug_5342</text>
+<text class="mono txt" x="570" y="94">[TESTCASE] _02_beta/second_case</text>
 <text class="mono no"  x="794" y="94">[NOK]</text>
 
-<text class="mono txt" x="570" y="112">[TESTCASE] _05_addition/cast</text>
+<text class="mono txt" x="570" y="112">[TESTCASE] _03_gamma/third_case</text>
 <text class="mono ok"  x="800" y="112">[OK]</text>
 
 <text class="mono dim" x="570" y="132">[ENV STOP] env1</text>

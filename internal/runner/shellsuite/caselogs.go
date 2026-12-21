@@ -195,9 +195,9 @@ func CaptureScript(dest, caseDir string, failed bool) string {
 	fmt.Fprintf(&b, "cp -p ${CUBRID}/log/cubrid_utility.log %q/ 2>/dev/null\n", dest)
 	fmt.Fprintf(&b, "cp -rp ${CUBRID}/log/pl %q/ 2>/dev/null\n", dest)
 	// What the case itself wrote, which is often the only thing that says what
-	// happened. tran_info runs `cubrid loaddb ... >load.log 2>&1` in the
-	// background and fails when it cannot observe it; load.log is where loaddb
-	// said why, and without this there is nothing to read.
+	// happened. A case that runs a utility in the background, with its output in
+	// a log beside the script, fails when it cannot observe it; that log is where
+	// the utility said why, and without this there is nothing to read.
 	//
 	// Kept for a case that passed as well as one that failed, because comparing
 	// the two is how an intermittent case is diagnosed and a passing run is half

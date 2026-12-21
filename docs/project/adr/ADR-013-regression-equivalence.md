@@ -67,8 +67,8 @@ runners genuinely hand a case something different.
 **Measured before judged** — added 2026-09-08. A difference is not a finding until the cases it
 involves are known to reproduce. Before a difference between the two runners can be attributed to
 the runners, **one runner is run twice over the same shard**, and the cases that disagree with
-themselves are counted separately -- as `_25_unstable` already is, and for the same reason rather
-than as a convenience.
+themselves are counted separately -- as one family of the corpus already is (the unstable family,
+below), and for the same reason rather than as a convenience.
 
 This is the argument that removed `dispatch_tc_ALL.txt` from being gradeable, moved from a file to a
 verdict: **a case whose verdict one runner cannot reproduce against itself cannot be evidence that
@@ -80,10 +80,10 @@ as much as the comparison itself. The self-check is owed only where the comparis
 something: a shard that compares clean needs no alibi, and a shard that does not is not evidence
 until its cases have produced one. `evidence/compare/selfcheck.sh` is the instrument.
 
-**What a clean self-check licenses is narrow.** Over `_01_utility` it found every case agreeing --
+**What a clean self-check licenses is narrow.** Over the smoke set it found every case agreeing --
 173 OK and 44 NOK twice, the same cases in each column. That is one observation about one runner in
 one window; it does not make the corpus stable, and in the same window CTP disagreed with *itself*
-on `itrack01`. What it supports is only this: the differences that remain are not explained by a
+on one of those cases. What it supports is only this: the differences that remain are not explained by a
 corpus that cannot reproduce itself.
 
 **The by-product is the more useful half.** Two runs of one runner are the floor under which no
@@ -113,7 +113,7 @@ the case names, and the evidence quotes it. A verdict from patched source is not
 verdict about the corpus, and a gate that cannot list which is which is not a gate.
 
 **Corpus.** The exit evidence runs the whole shell corpus — `cubrid-testcases-private-ex/shell`,
-3,452 cases. The development loop uses `_01_utility` (217 cases) as a smoke set: deterministic,
+3,452 cases. The development loop uses one family of it (217 cases) as a smoke set: deterministic,
 low external dependency, and chosen for a reason that can be stated.
 
 Every count on this page is what this command yields, so it can be checked rather than trusted:
@@ -131,9 +131,9 @@ Excluded from the evidence, each with a reason:
 
 | Excluded | Why |
 |---|---|
-| `_25_unstable` (195) | Counted separately, not dropped. Its own `readme.txt` says these depend on elapsed time, memory size and whether anyone else is using the machine. Mixing them in lets noise bury the signal; dropping them silently would be hiding the inconvenient part |
+| The unstable family (195) | Counted separately, not dropped. Its own readme says these depend on elapsed time, memory size and whether anyone else is using the machine. Mixing them in lets noise bury the signal; dropping them silently would be hiding the inconvenient part |
 | HA tree (367) | Needs a master/slave topology that does not exist yet. `DeployHA` is still ported — it is axis T — but it ships **unverified**, and that is recorded rather than glossed |
-| `manually` (2) | Documented as human cases, not automation targets |
+| Manual procedures (2) | Documented as human cases, not automation targets |
 | Windows | Officially stale (ADR-003 revision). The native runner refuses it |
 
 ## Consequences
@@ -142,7 +142,7 @@ Excluded from the evidence, each with a reason:
    changing it is a change to the freeze.
 2. Phase 3 exit needs two runs over 3,452 cases, old and new. That cost is the point: a smaller
    corpus would make "equivalent" mean less.
-3. `_25_unstable` produces a second, separate report. A difference there is a finding to look at,
+3. The unstable family produces a second, separate report. A difference there is a finding to look at,
    not a failure.
 4. `DeployHA` ships unverified. It must be listed as such in `docs/project/evidence/regression-shell.md`, not
    left for someone to discover.

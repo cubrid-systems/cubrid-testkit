@@ -90,7 +90,7 @@ func TestAHelperThatReachesWriteNokIsAFailurePath(t *testing.T) {
 	}
 }
 
-// The one this package exists for. `wirte_nok` in an else branch is a command
+// The one this package exists for. `wrtie_nok` in an else branch is a command
 // that does not exist, so the branch reporting a failure reports nothing.
 func TestAMisspeltVerdictCallIsReported(t *testing.T) {
 	h := library(t)
@@ -98,7 +98,7 @@ func TestAMisspeltVerdictCallIsReported(t *testing.T) {
 if [ -s a.log ]; then
 	write_ok
 else
-	wirte_nok
+	wrtie_nok
 fi
 `)
 	// Two findings, and both are true: the typo, and the consequence -- this
@@ -123,7 +123,7 @@ compare_result_between_files a.result a.answer
 if [ -s b.log ]; then
 	write_ok
 else
-	wirte_nok
+	wrtie_nok
 fi
 `)
 	if rules(got) != RuleMisspeltVerdict {
@@ -137,19 +137,19 @@ func TestAnAssignmentIsNotACall(t *testing.T) {
 	h := library(t)
 	h.All["db_status"] = true
 	h.Failing["db_status"] = true
-	got := h.Check("x.sh", "db_stats=`cub_commdb -P | grep bbb | wc -l`\nwrite_nok\n")
+	got := h.Check("x.sh", "db_stats=`cub_commdb -P | wc -l`\nwrite_nok\n")
 	if len(got) != 0 {
 		t.Fatalf("an assignment was read as a call: %v", got)
 	}
 }
 
-// Nor is a file name. `expect exec_csql.exp` was reported for the same reason,
+// Nor is a file name. `expect exec_sqls.exp` is reported for the same reason,
 // against the helper exec_sql.
 func TestAFileNameIsNotACall(t *testing.T) {
 	h := library(t)
 	h.All["exec_sql"] = true
 	h.Failing["exec_sql"] = true
-	got := h.Check("x.sh", "expect exec_csql.exp $db_name > result.log\nwrite_nok\n")
+	got := h.Check("x.sh", "expect exec_sqls.exp $db_name > a.log\nwrite_nok\n")
 	if len(got) != 0 {
 		t.Fatalf("a file name was read as a call: %v", got)
 	}
@@ -160,11 +160,11 @@ func TestAFileNameIsNotACall(t *testing.T) {
 // sibling lines that compare a result against an answer.
 func TestAComparisonWithItselfIsReported(t *testing.T) {
 	h := library(t)
-	got := h.Check("x.sh", "compare_result_between_files plan.result plan.result\n")
+	got := h.Check("x.sh", "compare_result_between_files a.result a.result\n")
 	if rules(got) != RuleSelfComparison {
 		t.Fatalf("got %v", got)
 	}
-	ok := h.Check("x.sh", "compare_result_between_files plan.result plan.expect\n")
+	ok := h.Check("x.sh", "compare_result_between_files a.result a.expect\n")
 	if len(ok) != 0 {
 		t.Fatalf("a real comparison was reported: %v", ok)
 	}
@@ -221,11 +221,11 @@ func TestACaseCanDefineItsOwnVerdict(t *testing.T) {
 func TestWalkChecksCasesAndNotTheHelpersBesideThem(t *testing.T) {
 	h := library(t)
 	root := t.TempDir()
-	caseDir := filepath.Join(root, "_01_utility", "mycase", "cases")
+	caseDir := filepath.Join(root, "_01_alpha", "mycase", "cases")
 	if err := os.MkdirAll(caseDir, 0o755); err != nil {
 		t.Fatal(err)
 	}
-	write(t, filepath.Join(caseDir, "mycase.sh"), "wirte_nok\n")
+	write(t, filepath.Join(caseDir, "mycase.sh"), "wrtie_nok\n")
 	write(t, filepath.Join(caseDir, "helper.sh"), "echo just a helper\n")
 
 	rep, err := Walk(root, h)
@@ -251,10 +251,10 @@ func TestDamerauCountsATranspositionAsOne(t *testing.T) {
 		want int
 	}{
 		{"write_nok", "write_nok", 0},
-		{"wirte_nok", "write_nok", 1}, // the typo people actually make
-		{"write_no", "write_nok", 1},
+		{"wrtie_nok", "write_nok", 1}, // the typo people actually make
+		{"write_o", "write_ok", 1},
 		{"write_ok", "write_nok", 1},
-		{"compare_result_between_file", "compare_result_between_files", 1},
+		{"wait_for_slav", "wait_for_slave", 1},
 		{"csql", "write_nok", 3},
 	} {
 		if got := damerau(c.a, c.b); got != c.want {

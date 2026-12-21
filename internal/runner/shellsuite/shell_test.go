@@ -171,7 +171,7 @@ func TestTheWholeTaskOverRealCases(t *testing.T) {
 
 	// A helper sharing a cases/ directory. It must not be run as a case.
 	helpers := filepath.Join(scenario, "passing", "cases")
-	if err := os.WriteFile(filepath.Join(helpers, "PrintInfo.sh"),
+	if err := os.WriteFile(filepath.Join(helpers, "helper.sh"),
 		[]byte("echo helper ran >> /dev/null\n"), 0o755); err != nil {
 		t.Fatal(err)
 	}
@@ -194,7 +194,7 @@ func TestTheWholeTaskOverRealCases(t *testing.T) {
 	dir := filepath.Join(home, "result", "shell", "current_runtime_logs")
 
 	all := readFile(t, filepath.Join(dir, "dispatch_tc_ALL.txt"))
-	if strings.Contains(all, "PrintInfo.sh") {
+	if strings.Contains(all, "helper.sh") {
 		t.Errorf("a helper was dispatched as a case:\n%s", all)
 	}
 	if n := strings.Count(strings.TrimSpace(all), "\n") + 1; n != 2 {

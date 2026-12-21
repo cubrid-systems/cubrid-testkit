@@ -61,7 +61,7 @@ The same method sized the real ones:
 ## What an experiment cannot do
 
 It says a case's verdict depends on something. It does not say the dependence is
-wrong. `bug_bts_5106` pins `--db-volume-size=20M` on its own `createdb` and still
+wrong. One case pins `--db-volume-size=20M` on its own `createdb` and still
 reads the volume layout out of `spacedb`; a case that exists to test volume
 extension is *supposed* to depend on the volume size. Sorting those two apart is
 reading the case, one at a time, after the experiment has said which ones to

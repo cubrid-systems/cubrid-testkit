@@ -52,7 +52,7 @@ import (
 // for anything here. It is the quantity the ceiling counts. Measured, the fixed cost memory removes is about
 // 0.2 s a case -- createdb is 0.24 s on tmpfs against 0.04 s for a copy -- so a
 // five-second case gets 4% of itself back and a 195-second case gets 0.1%, while
-// holding the ceiling for three minutes. On the six cases of _01_sqlx that were
+// holding the ceiling for three minutes. On the six cases of one family that were
 // measured first, three of the six were 96% of the time.
 //
 // It relieves two bounds rather than one, and the second is the surprise. The

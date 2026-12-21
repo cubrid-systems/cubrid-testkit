@@ -12,9 +12,8 @@ common 은 *케이스를 실행하는 모듈* 이 아니라 *라이브러리 + �
 
 ```
 cubrid-testcases/             — sql, medium, isolation, tool
-cubrid-testcases-private-ex/  — shell, shell_heavy, shell_perf, scripts
-cubrid-testcases-private/     — HA, interface, longcase, manually,
-                                 random_query_generator, shell_ext
+cubrid-testcases-private-ex/  — shell 과 그 변형 suite
+cubrid-testcases-private/     — HA·RQG 등 shell 형식 suite, 클라이언트 인터페이스 케이스
 ```
 
 → **공식 testcases 트리 어디에도 `common/` 가 없음**.

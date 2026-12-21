@@ -249,7 +249,7 @@ func (l *Local) RunWith(ctx context.Context, script string, wrap func(argv ...st
 	// and ProcessState has its status. Reporting it as a runtime error threw the
 	// verdict away and failed the case whatever it had done.
 	//
-	// Measured: _36_cub_master/bug_xdbms40 and _40_broker/itrack03 both failed
+	// Measured: two cases that leave a daemon running both failed
 	// with "WaitDelay expired before I/O complete" and no verdict at all.
 	//
 	// A cancelled context is the other half of WaitDelay's job and still an

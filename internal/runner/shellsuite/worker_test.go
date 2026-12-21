@@ -18,18 +18,18 @@ import (
 )
 
 func TestRunScriptRunsTheCaseFromItsOwnDirectory(t *testing.T) {
-	c, err := Split("shell/_01_utility/backupdb/cases/backupdb.sh")
+	c, err := Split("shell/_01_alpha/case_a/cases/case_a.sh")
 	if err != nil {
 		t.Fatal(err)
 	}
 	got := RunScript(c, CaseOptions{Bits: "64", BigSpaceDir: "/big", BuildID: "11.4.0.1234"})
 
 	for _, want := range []string{
-		"cd shell/_01_utility/backupdb/cases",
+		"cd shell/_01_alpha/case_a/cases",
 		"ulimit -c unlimited",
 		`if [ "$JAVA_HOME_64" ]; then`,
-		"echo > backupdb.result",
-		"sh backupdb.sh 2>&1",
+		"echo > case_a.result",
+		"sh case_a.sh 2>&1",
 	} {
 		if !strings.Contains(got, want) {
 			t.Errorf("missing %q in:\n%s", want, got)
@@ -38,7 +38,7 @@ func TestRunScriptRunsTheCaseFromItsOwnDirectory(t *testing.T) {
 
 	// The result file must be truncated before the case runs, or a previous
 	// attempt's verdict would be read as this one's.
-	if strings.Index(got, "echo > backupdb.result") > strings.Index(got, "sh backupdb.sh") {
+	if strings.Index(got, "echo > case_a.result") > strings.Index(got, "sh case_a.sh") {
 		t.Error("the result file is truncated after the case runs")
 	}
 }

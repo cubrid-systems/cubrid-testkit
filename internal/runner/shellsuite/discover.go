@@ -22,8 +22,8 @@ import (
 // script is named after its directory, so a script that is not becomes a case
 // whose verdict is read from a file nobody wrote.
 //
-// This is why the sibling scripts in a cases/ directory -- PrintInfo.sh,
-// common.sh, build.sh -- are helpers, not cases, and why running every *.sh under
+// This is why the sibling scripts in a cases/ directory, whatever they are
+// called, are helpers, not cases, and why running every *.sh under
 // cases/ would run 270 helper scripts as if they were tests. CTP expresses the
 // rule as an awk predicate over find output:
 //
@@ -99,9 +99,9 @@ func Discover(ctx context.Context, ch exec.Channel, workspace string) ([]string,
 	// find exits 1 when it could not read a directory, and still lists what it
 	// could read. That is not a reason to stop the run: CTP never read the
 	// status, and what cannot be read is usually something a run as root left
-	// under a case's cases/ -- db21654/lob in one corpus here, log/manager in
-	// another, both root:root 700, neither holding a case. It is a reason to
-	// say so.
+	// under a case's cases/ -- a database's lob directory in one corpus here,
+	// log/manager in another, both root:root 700, neither holding a case. It is
+	// a reason to say so.
 	//
 	// Only 1 means that. Anything else -- a find that was killed, or not there
 	// to run -- is a list nobody should take for the whole corpus.

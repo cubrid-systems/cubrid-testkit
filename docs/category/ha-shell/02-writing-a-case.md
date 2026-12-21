@@ -125,7 +125,7 @@ testkit check-cases <scenario> [<init_path>]
 
 It reads no engine and runs no case. It finds three things: a case with no route to NOK at all, a
 call one typo away from a verdict helper and defined nowhere, and a comparison of something against
-itself. On its first run over the HA corpus it found one — `wirte_nok` for `write_nok`, in the
+itself. On its first run over the HA corpus it found one — a misspelt `write_nok`, in the
 `else` branch of an `if`, which is to say **in the only line that would have reported the failure**.
 
 An answer-file corpus would have surfaced that. This one cannot, because the oracle is a comparison

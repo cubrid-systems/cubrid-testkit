@@ -112,7 +112,7 @@ recover. The broker log stays behind the verdict, because it is the megabytes.
 $CTP_HOME/result/<category>/
   current_runtime_logs/       ← frozen. Untouched
   case-logs/                  ← this runner's own, like patched.txt
-    _06_issues/_14_1h/bug_a/cases/
+    my_family/my_case/cases/
       server/                 ← tier 1: log/server/*
       pl/                     ← tier 1
       *.err                   ← tier 1: log/*.err, cubrid_utility.log

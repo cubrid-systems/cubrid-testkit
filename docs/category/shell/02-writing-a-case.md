@@ -42,8 +42,8 @@ becomes a case whose verdict is read from a file nobody wrote — so the discove
 <scenario>/**/<name>/cases/<name>.sh
 ```
 
-and every other `*.sh` under `cases/` is a helper. This is what keeps `PrintInfo.sh`, `common.sh` and
-`build.sh` from being run as tests.
+and every other `*.sh` under `cases/` is a helper. This is what keeps the `helper.sh` above from being
+run as a test.
 
 **A directory the run cannot read is skipped, and named.** A run as root leaves databases and logs
 under a case's `cases/` as `root:root 700`, and the run's uid cannot enter them. Discovery prints a

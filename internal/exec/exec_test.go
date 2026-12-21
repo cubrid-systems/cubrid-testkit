@@ -63,7 +63,7 @@ func TestCancellingLocalReachesWhatTheScriptStarted(t *testing.T) {
 // A case that starts a daemon leaves the daemon holding the pipe: the shell
 // exits, its output is complete, and Wait blocks until WaitDelay gives up. The
 // case has not failed, and reporting a runtime error there threw the verdict
-// away -- measured on _36_cub_master/bug_xdbms40 and _40_broker/itrack03, which
+// away -- measured on two cases of the corpus, which
 // failed with no verdict at all.
 func TestADaemonHoldingThePipeDoesNotLoseTheVerdict(t *testing.T) {
 	l := NewLocal(t.TempDir())

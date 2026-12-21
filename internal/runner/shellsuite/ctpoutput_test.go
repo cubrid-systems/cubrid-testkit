@@ -65,14 +65,13 @@ func vector(t *testing.T, field string) string {
 	return strings.Repeat("a", n) + string(b)
 }
 
-// The three changes the gate found, as they appeared in its logs.
+// The three changes, one small input each, and what must stay as it is.
 func TestCTPOutputCases(t *testing.T) {
 	cases := []struct{ name, in, want string }{
-		{"loaddb -v progress", "Class table1\n10 instances\r20 instances\rtable1 20 instances\n",
-			"Class table1\n10 instances\n20 instances\ntable1 20 instances"},
-		{"EUC-KR in a sed expression", "s/\xc0\xc7[[:space:]]*\n", "s/\uFFFD\uFFFD[[:space:]]*"},
-		{"the monitor's case-tree kill", "KILL TESTCASE TREE (itrack_10003.sh):1177 \n",
-			"KILL TESTCASE TREE (itrack_10003.sh):1177"},
+		{"progress drawn with CR", "start\n10%\r20%\rdone\n", "start\n10%\n20%\ndone"},
+		{"EUC-KR", "a \xc0\xc7 b\n", "a \uFFFD\uFFFD b"},
+		{"the monitor's case-tree kill", "KILL TESTCASE TREE (x.sh):1177 \n",
+			"KILL TESTCASE TREE (x.sh):1177"},
 		{"CRLF", "a\r\nb\r\n", "a\nb"},
 		{"nothing", "", ""},
 		{"blank lines inside stay", "a\n\n\nb\n", "a\n\n\nb"},
@@ -90,7 +89,7 @@ func TestCTPOutputOverSSH(t *testing.T) {
 	if got := ctpOutput("a\rb\r\n", true); got != "a\rb" {
 		t.Errorf("ctpOutput over SSH = %q, want %q", got, "a\rb")
 	}
-	if got := ctpOutput(" s/\xc0\xc7/ \n", true); got != "s/\uFFFD\uFFFD/" {
+	if got := ctpOutput(" a\xc0\xc7b \n", true); got != "a\uFFFD\uFFFDb" {
 		t.Errorf("ctpOutput over SSH = %q", got)
 	}
 }

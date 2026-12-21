@@ -15,7 +15,7 @@
 # _25_unstable already is, and that belongs in ADR-013 rather than here.
 #
 # Environment is shard.sh's, minus the runner choice: COMPARE_ENV, TESTKIT,
-# CONF, and WRAP.
+# CONF, WRAP, and ENGINE_TAR.
 set -u
 
 here=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)
@@ -43,6 +43,10 @@ mkdir -p "$out" || exit 2
 # shellcheck disable=SC1090
 . "$COMPARE_ENV"
 [ -n "${CTP_HOME:-}" ] || { echo "selfcheck.sh: COMPARE_ENV did not set CTP_HOME" >&2; exit 2; }
+# Run b would otherwise start from what run a's last case left in the engine,
+# and report it as the corpus being unstable.
+# shellcheck source=engine-reset.sh
+. "$here/engine-reset.sh"
 
 conf=$out/shell.conf
 grep -v '^[[:space:]]*scenario[[:space:]]*=' "$CONF" > "$conf"
@@ -53,6 +57,7 @@ results=$CTP_HOME/result/shell/current_runtime_logs
 run() {
   local label=$1
   rm -rf "$CTP_HOME/result"
+  reset_engine
   local t0=$SECONDS
   if [ "$which" = testkit ]; then
     [ -x "${TESTKIT:-}" ] || { echo "selfcheck.sh: TESTKIT is not executable" >&2; exit 2; }

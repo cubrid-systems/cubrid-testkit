@@ -220,7 +220,7 @@ func Describe(hard, soft Policy) string {
 		parts = append(parts, "while other work is left: "+soft.Describe())
 	}
 	if len(parts) == 0 {
-		return "the plan's order alone"
+		return "the queue's order alone"
 	}
 	return strings.Join(parts, ", ")
 }

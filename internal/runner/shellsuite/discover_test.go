@@ -178,7 +178,7 @@ func TestDiscoverFiltersHelpersAndSorts(t *testing.T) {
 		"  shell/m/cases/m.sh  ",
 	}, "\n")}
 
-	got, err := Discover(t.Context(), ch, "shell")
+	got, err := Discover(t.Context(), ch, "shell", "")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -188,23 +188,42 @@ func TestDiscoverFiltersHelpersAndSorts(t *testing.T) {
 	}
 }
 
-// find's order is readdir's order, and readdir's order is not reproducible: three
-// consecutive runs over the same tree give three different lists. Sorting is what
-// makes two runs of the same suite comparable at all.
+// find's order is readdir's order, and readdir's order belongs to one copy of the
+// tree: another copy can be listed differently. Sorting is what makes two runs of
+// the same suite comparable whichever copy they ran on.
 func TestDiscoverIsIndependentOfFindOrder(t *testing.T) {
 	lines := []string{"shell/a/cases/a.sh", "shell/b/cases/b.sh", "shell/c/cases/c.sh"}
 
-	first, err := Discover(t.Context(), fakeChannel{out: strings.Join(lines, "\n")}, "shell")
+	first, err := Discover(t.Context(), fakeChannel{out: strings.Join(lines, "\n")}, "shell", "")
 	if err != nil {
 		t.Fatal(err)
 	}
 	slices.Reverse(lines)
-	second, err := Discover(t.Context(), fakeChannel{out: strings.Join(lines, "\n")}, "shell")
+	second, err := Discover(t.Context(), fakeChannel{out: strings.Join(lines, "\n")}, "shell", "")
 	if err != nil {
 		t.Fatal(err)
 	}
 	if !slices.Equal(first, second) {
 		t.Errorf("shuffling find's output changed the dispatch list: %v vs %v", first, second)
+	}
+}
+
+// case_order=directory is CTP's order: what find printed, helpers out, nothing
+// moved.
+func TestDiscoverKeepsFindsOrderWhenAsked(t *testing.T) {
+	ch := fakeChannel{out: "shell/z/cases/z.sh\nshell/a/cases/PrintInfo.sh\nshell/a/cases/a.sh\nshell/m/cases/m.sh"}
+	for order, want := range map[string][]string{
+		"":             {"shell/a/cases/a.sh", "shell/m/cases/m.sh", "shell/z/cases/z.sh"},
+		orderSorted:    {"shell/a/cases/a.sh", "shell/m/cases/m.sh", "shell/z/cases/z.sh"},
+		orderDirectory: {"shell/z/cases/z.sh", "shell/a/cases/a.sh", "shell/m/cases/m.sh"},
+	} {
+		got, err := Discover(t.Context(), ch, "shell", order)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if !slices.Equal(got, want) {
+			t.Errorf("case_order=%q: got %v, want %v", order, got, want)
+		}
 	}
 }
 
@@ -234,6 +253,14 @@ func TestAgreesWithCTPsAwkOnTheRealCorpus(t *testing.T) {
 		if l = strings.TrimSpace(l); l != "" {
 			theirs = append(theirs, l)
 		}
+	}
+	// case_order=directory gives CTP's list in CTP's order, not only its set.
+	asCTP, err := Discover(t.Context(), exec.NewLocal(""), scenario, orderDirectory)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !slices.Equal(asCTP, theirs) {
+		t.Errorf("case_order=directory: %d cases, not CTP's %d in CTP's order", len(asCTP), len(theirs))
 	}
 	slices.Sort(theirs)
 
@@ -310,7 +337,7 @@ func TestDiscoverOverSSHFindsTheRealCorpus(t *testing.T) {
 	})
 	defer ch.Close()
 
-	got, err := Discover(t.Context(), ch, scenario)
+	got, err := Discover(t.Context(), ch, scenario, "")
 	if err != nil {
 		t.Fatal(err)
 	}

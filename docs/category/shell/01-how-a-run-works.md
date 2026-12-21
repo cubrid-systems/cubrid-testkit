@@ -19,7 +19,8 @@
         v
   find the cases         <scenario>/**/<name>/cases/<name>.sh, then the exclusions;
         v                a directory that cannot be read is a [WARN], not a stop
-  order them             longest first, from case_plan, if an earlier run left one
+  order them             longest first, from case_plan, if an earlier run left one;
+        |                sorted if not, and as case_order says when it is set
         v
   deploy                 the helpers CTP's cases source, and the snapshot every
         v                case is restored from
@@ -62,7 +63,7 @@ than colliding silently.
 
 ## Which case a free slot takes
 
-The queue orders cases longest-first, which is right about makespan and wrong about everything else:
+With a `case_plan` the queue orders cases longest-first, which is right about makespan and wrong about everything else:
 at 24 slots it starts 24 of the heaviest cases at once. So the order proposes and a policy disposes.
 
 ```

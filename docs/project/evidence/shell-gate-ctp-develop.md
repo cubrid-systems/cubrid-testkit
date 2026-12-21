@@ -347,8 +347,14 @@ case on each side. Two of the disagreements the gate saw came from that: a first
 when the cleanup between cases did nothing (§3-6), and a case on either side of the one that breaks
 the engine, in run 6's probe (§3-11). Neither is left once the cleanup acts and the probe is chosen
 again. The order is also the order of `<testcase>` elements in the JUnit report, whose content
-PR #53 matches to CTP's; whether the order should follow is a question for the freeze
-specification, not answered here.
+PR #53 matches to CTP's.
+
+*Decided 2026-12-21:* the order is a setting. Sorted stays testkit's default, and
+`case_order=directory` hands the cases out in the order CTP does
+([configuration](../../category/shell/04-configuration.md)). The runs of §2 were made before it. A
+run with it on 2026-12-21, on the same host and against the same CTP, took four shards whose order
+is not the sorted one: `dispatch_tc_ALL.txt` and `dispatch_tc_FIN_local.txt` are the same bytes as
+CTP's, the JUnit reports list the cases in the same order, and all four come out `COMPLETE clean`.
 
 ## 5. What this does not cover
 

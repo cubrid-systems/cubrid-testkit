@@ -36,7 +36,8 @@ These behave as they always did.
 | `scenario_ram_high_water` | `80` | protective | percent of the ceiling above which no new case starts |
 | `scenario_disk` | off | situational | every slot sees the corpus through an overlay of its own, its upper layer in the slot's directory under `TESTKIT_SLOT_ROOT`, removed with it. The corpus on disk is unchanged. What makes `TESTKIT_SLOT_VOLATILE` reach the databases a case creates in its directory. Not with `scenario_ram_mb` or a `testcase_workspace_dir` of its own; needs `TESTKIT_CONTAIN=1` |
 | `heavy_in_flight_max` | `slots/4` | protective | how many of the heaviest cases may run at once |
-| `case_plan` | off | small; grows with slots | per-case durations. Read to order the run, written from what it measured |
+| `case_order` | `sorted` | none on one slot; can lengthen a run with many | the order cases are handed out in. `sorted` is by path, the same everywhere. `directory` is the order `find` lists them in, which is CTP's: the same on every run over one copy of the corpus, and possibly another one for another copy. When the key is set, `case_plan` does not order the run |
+| `case_plan` | off | small; grows with slots | per-case durations. Read to order the run, unless `case_order` is set, and written from what it measured |
 | `case_sizes` | off | none directly | per-directory peak footprints, read by the lane keys |
 | `case_patch_dir` | off | none | per-case patches applied into the overlay; the corpus on disk is unchanged |
 | `lane_slow_secs` | off | **negative** | split the slots into a memory lane and a disk lane, by duration |
@@ -99,6 +100,16 @@ hours of work, with a longest case of 27 minutes that no slot count gets under:
 **`case_plan` pays from about sixteen slots up**, where the longest case becomes the wall; below
 that the floor is `work / slots` and order cannot move it. Leave it on regardless — it costs
 nothing, and the progress page's "remaining" is only trustworthy with a plan.
+
+**`case_order` is for comparing, not for speed.** Leave it unset for a run that only has to finish.
+Set `directory` for a run whose results are held against CTP's, and point both at the same
+`scenario`: the order belongs to that copy of the corpus. With `parallel_slots=1` each case then
+follows the case it follows under CTP, and `dispatch_tc_ALL.txt` and the JUnit report list them in
+the same order. That holds for the first attempt at every case: with more than one case to retry,
+CTP takes the retries in a hash map's order and this runner in the order they failed. With more
+slots the order is where the queue starts, and `heavy_in_flight_max`, the ceiling and the lanes may
+pass a case over. A run resumed with `test_continue_yn` takes the list the first one wrote, and does
+not read the key's value again.
 
 **`scenario_ram_mb` is worth sustained bandwidth, not startup.** On disk the corpus demands about
 250 MB/s and the disk delivered 88 under four concurrent writers; that gap is the whole win, and it

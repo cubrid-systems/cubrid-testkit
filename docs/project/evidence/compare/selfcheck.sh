@@ -5,10 +5,8 @@
 #   selfcheck.sh <scenario-path> <output-root> [ctp|testkit]
 #
 # This has to happen before a comparison can judge. A case whose verdict a
-# single runner cannot reproduce cannot be evidence that two runners differ --
-# the same argument that stopped dispatch_tc_ALL.txt from being gradeable, moved
-# from a file to a verdict. Without it, every unstable case in the corpus reads
-# as a runner difference.
+# single runner cannot reproduce cannot be evidence that two runners differ.
+# Without it, every unstable case in the corpus reads as a runner difference.
 #
 # What it produces is a list, and the list is the input to a decision that is not
 # this script's to make: an unstable case is counted separately, the way

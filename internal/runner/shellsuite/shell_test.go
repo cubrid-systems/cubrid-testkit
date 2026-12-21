@@ -3,9 +3,12 @@ package shellsuite
 import (
 	"context"
 	"encoding/xml"
+	"fmt"
 	"io"
 	"os"
+	osexec "os/exec"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 
@@ -64,6 +67,17 @@ func TestValidate(t *testing.T) {
 		req, _ := request(t, "scenario=/somewhere\ntestcase_update_yn=yes\n")
 		if err := NewShell().Validate(req); err == nil {
 			t.Fatal("testcase_update_yn=yes was accepted and would have been ignored")
+		}
+	})
+
+	t.Run("an order that is not one is refused", func(t *testing.T) {
+		for body, ok := range map[string]bool{
+			"": true, "case_order=sorted\n": true, "case_order=directory\n": true, "case_order=random\n": false,
+		} {
+			req, _ := request(t, "scenario=/somewhere\n"+body)
+			if err := NewShell().Validate(req); (err == nil) != ok {
+				t.Errorf("%q: got %v, want accepted=%v", body, err, ok)
+			}
 		}
 	})
 
@@ -243,6 +257,58 @@ func TestTheWholeTaskOverRealCases(t *testing.T) {
 	}
 }
 
+// case_order is the order when it is set, and case_plan's longest-first when it
+// is not. One slot, so the order cases finish in is the order they were handed
+// out in.
+func TestCaseOrderDecidesOverThePlan(t *testing.T) {
+	scenario := t.TempDir()
+	var sorted []string
+	for _, name := range []string{"c", "a", "d", "b"} {
+		sorted = append(sorted, writeCase(t, scenario, name, `echo " : OK" >> `+name+`.result`))
+	}
+	slices.Sort(sorted)
+	found, err := osexec.Command("bash", "-c", findAll(scenario)).Output()
+	if err != nil {
+		t.Fatal(err)
+	}
+	asFound := strings.Fields(string(found))
+	// What find lists first depends on the file system, so the plan's order is
+	// made from it: a rotation that is neither find's order nor the sorted one.
+	longestFirst := append(slices.Clone(asFound[1:]), asFound[0])
+	if slices.Equal(longestFirst, sorted) {
+		longestFirst = append(slices.Clone(asFound[2:]), asFound[:2]...)
+	}
+	durations := fmt.Sprintf("40.0 %s\n30.0 %s\n20.0 %s\n10.0 %s\n",
+		longestFirst[0], longestFirst[1], longestFirst[2], longestFirst[3])
+
+	for order, want := range map[string][]string{
+		"":             longestFirst,
+		orderSorted:    sorted,
+		orderDirectory: asFound,
+	} {
+		t.Run("case_order="+order, func(t *testing.T) {
+			planPath := filepath.Join(t.TempDir(), "plan")
+			if err := os.WriteFile(planPath, []byte(durations), 0o644); err != nil {
+				t.Fatal(err)
+			}
+			req, home := request(t, "scenario="+scenario+"\ntest_category=shell\ncase_plan="+planPath+
+				"\ncase_order="+order+"\n")
+			ch := &guardedChannel{inner: exec.NewLocal("")}
+			s := &Shell{Channels: func(*topology.Instance) (exec.Channel, exec.Channel, error) {
+				return ch, ch, nil
+			}}
+			if err := s.Run(t.Context(), req); err != nil {
+				t.Fatalf("the run failed: %v", err)
+			}
+			fin := strings.Fields(readFile(t, filepath.Join(home, "result", "shell",
+				"current_runtime_logs", "dispatch_tc_FIN_local.txt")))
+			if !slices.Equal(fin, want) {
+				t.Errorf("ran in the order %v, want %v", fin, want)
+			}
+		})
+	}
+}
+
 // A continued run that finds every case already finished stops before it says
 // it continues, as CTP's does -- so the finished run's JUnit report is left as
 // it was. Reopening it would truncate it, and the run would end by naming an
@@ -321,7 +387,7 @@ func TestDiscoveryGoesOnPastWhatItCannotRead(t *testing.T) {
 
 	var cases []string
 	var err error
-	out := printed(t, func() { cases, err = Discover(t.Context(), ch, "/corpus") })
+	out := printed(t, func() { cases, err = Discover(t.Context(), ch, "/corpus", "") })
 	if err != nil || len(cases) != 1 {
 		t.Fatalf("discovery gave up on what it could read: %v, %v", cases, err)
 	}
@@ -332,7 +398,7 @@ func TestDiscoveryGoesOnPastWhatItCannotRead(t *testing.T) {
 	// Only 1 means that. A find that was killed listed some of the corpus, and
 	// that list must not be recorded as the whole run.
 	killed := answers{{"find ", exec.Result{ExitCode: -1, Stdout: "/corpus/a/cases/a.sh\n"}}}
-	if _, err := Discover(t.Context(), killed, "/corpus"); err == nil {
+	if _, err := Discover(t.Context(), killed, "/corpus", ""); err == nil {
 		t.Error("a find that was killed was taken for a whole list")
 	}
 }
@@ -345,7 +411,7 @@ func TestAMissingExclusionListStopsTheRun(t *testing.T) {
 		{"cat ", exec.Result{ExitCode: 1, Stderr: "cat: /nowhere/excluded.txt: No such file or directory"}},
 		{"find ", exec.Result{Stdout: "/ws/a/cases/a.sh\n"}},
 	}
-	_, _, _, err := (&Shell{}).caseList(t.Context(), ch, newSink(t), configOf(req), "/ws", false)
+	_, _, _, err := (&Shell{}).caseList(t.Context(), ch, newSink(t), configOf(req), "/ws", "", false)
 	if err == nil || !strings.Contains(err.Error(), "No such file") {
 		t.Errorf("a missing exclusion list was read as an empty one: %v", err)
 	}
@@ -385,7 +451,7 @@ func TestTheMacroSkipTellsNoMatchFromAnUnreadableFile(t *testing.T) {
 	found := exec.Result{Stdout: "/ws/a/cases/a.sh\n"}
 
 	nothing := answers{{"grep ", exec.Result{ExitCode: 1}}, {"find ", found}}
-	cases, skipped, _, err := (&Shell{}).caseList(t.Context(), nothing, newSink(t), configOf(req), "/ws", false)
+	cases, skipped, _, err := (&Shell{}).caseList(t.Context(), nothing, newSink(t), configOf(req), "/ws", "", false)
 	if err != nil || len(cases) != 1 || len(skipped) != 0 {
 		t.Errorf("no case names the macro, and got %v, %v, %v", cases, skipped, err)
 	}
@@ -394,14 +460,14 @@ func TestTheMacroSkipTellsNoMatchFromAnUnreadableFile(t *testing.T) {
 		{"grep ", exec.Result{ExitCode: 2, Stderr: "grep: /ws/b/cases/b.sh: Permission denied"}},
 		{"find ", found},
 	}
-	_, _, _, err = (&Shell{}).caseList(t.Context(), unreadable, newSink(t), configOf(req), "/ws", false)
+	_, _, _, err = (&Shell{}).caseList(t.Context(), unreadable, newSink(t), configOf(req), "/ws", "", false)
 	if err == nil || !strings.Contains(err.Error(), "Permission denied") {
 		t.Errorf("a case file grep could not read was ignored: %v", err)
 	}
 
 	// Nor is a grep that never finished -- killed, or cancelled with the run.
 	killed := answers{{"grep ", exec.Result{ExitCode: -1}}, {"find ", found}}
-	if _, _, _, err := (&Shell{}).caseList(t.Context(), killed, newSink(t), configOf(req), "/ws", false); err == nil {
+	if _, _, _, err := (&Shell{}).caseList(t.Context(), killed, newSink(t), configOf(req), "/ws", "", false); err == nil {
 		t.Error("a grep that was killed was read as one that matched nothing")
 	}
 }

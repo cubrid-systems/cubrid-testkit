@@ -192,7 +192,7 @@ func TestAGateWithNoLimitDoesNotAnnounceItself(t *testing.T) {
 
 	// With nothing else configured the run is back to the order alone, and must
 	// say that rather than an empty rule.
-	if d := Describe(none, nil); d != "the plan's order alone" {
+	if d := Describe(none, nil); d != "the queue's order alone" {
 		t.Errorf("with only a limitless gate the run announces %q", d)
 	}
 

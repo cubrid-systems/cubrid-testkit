@@ -112,7 +112,9 @@ existing oracles run in a quarter of the time belongs here.
    not a grade anything could earn, and the deviation was recorded rather than avoided
    (`evidence/spec-corrections.md`). Those are not violations of criterion 2 — they are places where
    there was no parity to ship first. Each one is already recorded as a deviation, and the register
-   cross-references them rather than re-deciding them.
+   cross-references them rather than re-deciding them. *Corrected 2026-12-21:* CTP does reproduce its
+   dispatch order over one copy of the tree, so sorting is a deviation with parity to give up, and
+   `case_order=directory` gives it back (`evidence/spec-corrections.md`).
 4. **The freeze gets a fourth grade in practice, though not in name.** F1/F2/F3/NF describe how
    closely a surface is preserved. A B item adds a surface that CTP did not have, which no grade
    covers. It is graded NF by construction and its own contract is stated in the register entry.

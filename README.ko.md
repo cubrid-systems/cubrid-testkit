@@ -421,6 +421,7 @@ docs/
 | 런의 시간이 어디로 가고 다음에 무엇을 할지 | [`project/concept/beyond-axis.md`](docs/project/concept/beyond-axis.md) B-T14 |
 | 옛 시스템이 싸게 고칠 수 있는 것 | [`project/evidence/ctp-improvements.md`](docs/project/evidence/ctp-improvements.md) |
 | 분석 이후 CTP 가 바뀐 것과 여기서 따라가는 것 | [`project/evidence/ctp-develop-since-baseline.md`](docs/project/evidence/ctp-develop-since-baseline.md) |
+| 셸 결과가 CTP develop 의 것과 같은지 | [`project/evidence/shell-gate-ctp-develop.md`](docs/project/evidence/shell-gate-ctp-develop.md) |
 | 다음에 무슨 일이 일어나는지 | [`project/ROADMAP.md`](docs/project/ROADMAP.md) · [`project/design/module-shell.md`](docs/project/design/module-shell.md) · [`project/design/module-isolation.md`](docs/project/design/module-isolation.md) |
 | 지금까지의 모든 결정 | [`project/adr/README.md`](docs/project/adr/README.md) |
 

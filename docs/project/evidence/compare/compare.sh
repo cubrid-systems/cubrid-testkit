@@ -14,11 +14,12 @@
 # traced output, and go through baseline.txt; whatever matches no rule is
 # printed in full.
 #
-# The operator is comm rather than diff because normalize.sh leaves both inputs
-# sorted, and on sorted input comm is the exact multiset difference. diff also
+# The operator is a multiset difference rather than diff (only_in, below): diff
 # pairs lines inside a hunk, and its output gives no way to tell such a pair from
 # a real difference.
 set -u
+# Bytes, whatever the locale: see normalize.sh.
+export LC_ALL=C
 
 here=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)
 normalize=$here/../normalize.sh
@@ -40,6 +41,24 @@ done
 
 work=$(mktemp -d)
 trap 'rm -rf "$work"' EXIT
+
+# only_in <a> <b> prints the lines of a that b does not account for, each as
+# many times as a has it more often than b, in a's order; both_in <a> <b> prints
+# the lines they share, likewise. On sorted input that is comm -23 and comm -12.
+#
+# Not comm itself. The comm of uutils coreutils 0.10.0, which is /usr/bin/comm
+# on Ubuntu 26.04, takes an empty line followed by one that starts with a tab
+# for input out of order, and then pairs lines wrongly: on 2026-12-17 it reported
+# 19 and 21 lines between two feedback.log files whose multiset difference is 13
+# and 15 (the defect: ../shell-gate-ctp-develop.md section 3-9).
+only_in() {
+  other=$2 LC_ALL=C awk 'BEGIN { while ((getline l < ENVIRON["other"]) > 0) n[l]++ }
+    n[$0] > 0 { n[$0]--; next } { print }' "$1"
+}
+both_in() {
+  other=$2 LC_ALL=C awk 'BEGIN { while ((getline l < ENVIRON["other"]) > 0) n[l]++ }
+    n[$0] > 0 { n[$0]--; print }' "$1"
+}
 
 # strict says whether a file's verdicts are what it is for. The names carry the
 # environment id, so they are matched as patterns rather than listed.
@@ -76,8 +95,8 @@ echo
 # ---------------------------------------------------------------------------
 (cd "$old" && ls -1) | LC_ALL=C sort > "$work/files.old"
 (cd "$new" && ls -1) | LC_ALL=C sort > "$work/files.new"
-missing=$(LC_ALL=C comm -23 "$work/files.old" "$work/files.new")
-extra=$(LC_ALL=C comm -13 "$work/files.old" "$work/files.new")
+missing=$(only_in "$work/files.old" "$work/files.new")
+extra=$(only_in "$work/files.new" "$work/files.old")
 status=0
 if [ -n "$missing" ] || [ -n "$extra" ]; then
   echo "FILES THE TWO RUNS DO NOT AGREE ON"
@@ -136,6 +155,17 @@ verdicts() {
 }
 verdicts "$old" > "$work/v.old"
 verdicts "$new" > "$work/v.new"
+# A side with no verdict at all ran nothing, and two such sides agree about
+# nothing: two empty trees used to come out clean, and a resumed run skipped
+# them. A wrapper that refuses to start does exactly that to both runners. Such
+# a report is dirty, and shard.sh runs it again on resume.
+if [ ! -s "$work/v.old" ] || [ ! -s "$work/v.new" ]; then
+  echo "VERDICTS"
+  [ -s "$work/v.old" ] || printf '  %-8s no verdict at all: the runner, or what started it, failed\n' CTP
+  [ -s "$work/v.new" ] || printf '  %-8s no verdict at all: the runner, or what started it, failed\n' testkit
+  echo
+  status=1
+fi
 if [ -s "$work/v.old" ] && [ -s "$work/v.new" ]; then
   echo "VERDICTS"
   printf '  %-8s %s cases\n' CTP "$(wc -l < "$work/v.old")"
@@ -157,14 +187,14 @@ fi
 # The comparison itself.
 # ---------------------------------------------------------------------------
 echo "RESULT FILES"
-both=$(LC_ALL=C comm -12 "$work/files.old" "$work/files.new")
+both=$(both_in "$work/files.old" "$work/files.new")
 for f in $both; do
   [ -f "$old/$f" ] && [ -f "$new/$f" ] || continue
   bash "$normalize" < "$old/$f" > "$work/a" 2>/dev/null
   bash "$normalize" < "$new/$f" > "$work/b" 2>/dev/null
   {
-    LC_ALL=C comm -23 "$work/a" "$work/b" | sed 's/^/< /'
-    LC_ALL=C comm -13 "$work/a" "$work/b" | sed 's/^/> /'
+    only_in "$work/a" "$work/b" | sed 's/^/< /'
+    only_in "$work/b" "$work/a" | sed 's/^/> /'
   } > "$work/d"
   cp "$work/d" "$work/raw"
   n=$(wc -l < "$work/d")

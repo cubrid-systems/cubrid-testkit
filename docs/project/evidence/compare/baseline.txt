@@ -23,6 +23,9 @@ ctp-self-update	<	^export [A-Za-z_][A-Za-z0-9_]*=
 ctp-self-update	<	^(BEGIN TO UPGRADE CTP|SKIP CTP UPDATE FOR LOCAL TEST!|\[INFO\] SKIP TO UPDATE|DONE)$
 ctp-self-update	<	^Skip build installation since cubrid_download_url is not configured
 ctp-self-update	<	^grep: conf/common\.conf: No such file or directory$
+# The step ends in `cd -` (DeployOneNode.addUpgradeCtpCommands), which prints the
+# directory it goes back to: $HOME, which compare/in-ns.sh makes $GATE/home.
+ctp-self-update	<	^/[^ ]*/home$
 
 # ---------------------------------------------------------------------------
 # Machine state: a snapshot of the box, which two consecutive CTP runs cannot
@@ -35,6 +38,11 @@ reset-noise	*	^(root|[a-z_][a-z0-9_-]*) +[0-9<N>]
 reset-noise	*	grep cub$
 reset-noise	*	^(@ cubrid (broker|master|manager server) stop|\+\+ cubrid (broker|master) is not running\.)$
 reset-noise	*	^\[INFO\] (CLEAN PROCESSES|Reset CUBRID):
+
+# wait_until (CTP's init.sh) sets its deadline to $SECONDS plus the wait, and
+# $SECONDS is how long the case had run when it called it. Only the assignment:
+# the comparison against the deadline that follows reads like any small -gt.
+wait-deadline	*	^\+ local _wu_deadline=(<NUM>|[0-9]+)$
 
 # A blank line on one side and not the other, left over from the blocks above.
 blank	*	^[[:space:]]*$

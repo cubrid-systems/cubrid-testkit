@@ -8,12 +8,16 @@
 # second runner is always testkit -- so contamination and "a difference between
 # the runners" look identical. Restoring the tree in between tells them apart.
 #
-# Same environment contract as shard.sh: COMPARE_ENV, TESTKIT, CONF, WRAP.
+# Same environment contract as shard.sh: COMPARE_ENV, TESTKIT, CONF, WRAP, and
+# ENGINE_TAR (engine-reset.sh), which puts the engine back as this puts the
+# corpus back.
 set -u
 here=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)
 scenario=$1; outroot=$2
 for v in COMPARE_ENV TESTKIT CONF WRAP; do eval "[ -n \"\${$v:-}\" ]" || { echo "$v unset" >&2; exit 2; }; done
 . "$COMPARE_ENV"
+# shellcheck source=engine-reset.sh
+. "$here/engine-reset.sh"
 out=$outroot/$(echo "${scenario#/}" | tr '/' '_'); mkdir -p "$out"
 conf=$out/shell.conf
 grep -v '^[[:space:]]*scenario[[:space:]]*=' "$CONF" > "$conf"; echo "scenario=$scenario" >> "$conf"
@@ -27,6 +31,7 @@ run() { # run <label> <dest> <env> <cmd...>
   local label=$1 dest=$2 renv=$3; shift 3
   rm -rf "$CTP_HOME/result"
   restore
+  reset_engine
   head -1 "$CUBRID_DATABASES/databases.txt" > "$CUBRID_DATABASES/.t" && mv "$CUBRID_DATABASES/.t" "$CUBRID_DATABASES/databases.txt"
   local s=$SECONDS
   ( ulimit -H -c 0; cd "$CTP_HOME" && env $renv $WRAP "$@" ) > "$out/$label.out" 2>&1

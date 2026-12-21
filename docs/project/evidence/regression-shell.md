@@ -272,3 +272,11 @@ diff <(normalize.sh < ctp/<file>) <(normalize.sh < testkit/<file>)
 
 The normaliser is `normalize.sh` beside this file. Changing it is a change to the freeze (ADR-013
 Consequence 1).
+
+**Corrected 2026-12-17.** Do not reproduce step 3 as written. `exec "$@"` makes the runner PID 1 of
+the namespace, and testkit at PID 1 of a namespace it did not make does not reap the daemons its
+cases leave, so every
+`cubrid server stop` waits for a zombie until the case times out. [`smoke-217.md`](smoke-217.md) §4
+found this after the comparison here, and the 2026-12-17 sample hit it again on every case that
+stopped a running server. Use [`compare/in-ns.sh`](compare/in-ns.sh), which keeps a shell at PID 1 and
+also keeps the runners out of the real home.

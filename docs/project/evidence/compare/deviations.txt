@@ -26,3 +26,12 @@
 # in the corpus calls it. README "The freeze preserves what CTP did, not what
 # CTP got wrong"; evidence/spec-corrections.md.
 dos2unix-not-required	< ==> Check command 'dos2unix' ...... PASS
+
+# The same check requires expect, which CTP's does not ask for. A case may
+# drive a program through an .exp script; on a machine without expect the case
+# still runs, its .exp script does not, and the case reports a plain NOK on an
+# empty log. Turning that into one line at the start of the run is what the
+# check is for (internal/runner/shellsuite/check.go, e0af85d). Every shell
+# shard reported this line as a verdict-file difference until it was listed
+# here (evidence/shell-gate-ctp-develop.md).
+expect-required	> ==> Check command 'expect' ...... PASS

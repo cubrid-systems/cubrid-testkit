@@ -311,7 +311,10 @@ func TestAWorkerRunsCasesAndRecordsTheirVerdicts(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if !strings.Contains(string(log), " : OK passing") {
+	// The result file is "\n : OK passing\n" -- the run script empties it with
+	// `echo >` first -- and CTP reads it with cat through SSHConnect.execute, which
+	// trims: the first item loses the space before it (Test.java, ctpOutput).
+	if !hasLine(string(log), ": OK passing") {
 		t.Errorf("the passing case's result is not in the worker log:\n%s", log)
 	}
 
@@ -447,10 +450,10 @@ func TestARetriedCaseIsNotYetRecordedAsFinished(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if !strings.Contains(string(log), " : NOK not yet") {
+	if !hasLine(string(log), ": NOK not yet") {
 		t.Errorf("the first attempt is missing, so nothing was retried:\n%s", log)
 	}
-	if !strings.Contains(string(log), " : OK flaky") {
+	if !hasLine(string(log), ": OK flaky") {
 		t.Errorf("the retry is missing:\n%s", log)
 	}
 }
@@ -737,4 +740,14 @@ func TestEscalationCanBeTurnedOff(t *testing.T) {
 	if aborted {
 		t.Error("escalation ran with a negative grace period")
 	}
+}
+
+// hasLine reports whether text has want as a whole line.
+func hasLine(text, want string) bool {
+	for _, l := range strings.Split(text, "\n") {
+		if l == want {
+			return true
+		}
+	}
+	return false
 }

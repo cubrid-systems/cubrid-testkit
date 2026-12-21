@@ -59,6 +59,7 @@
 | `dos2unix` 필수 명령 | **뺌** | Windows 용이고 Windows 는 범위 밖. shell 코퍼스의 `.answer` 51개 중 CRLF 를 가진 것 0개 |
 | JVM sweep 구문 오류 | **고치되 격리와 함께** | 버그는 맞지만 단독으로 고치면 파괴 범위가 넓어진다. **B-T2(namespace 격리)의 범위 안에서** 고친다 — §11-23, `beyond-axis.md`. *2026-12-16: CTP 는 CUBRIDQA-1402(#771)에서 조건 없이 고쳤다. testkit 은 격리된 실행에서만 고치므로, 격리하지 않은 실행은 이제 의도적으로 CTP 와 다르다. 근거는 `evidence/ctp-develop-since-baseline.md` §1 의 4번 행에 있다* |
 | `TEST_BUIILD_ID` 오타 | 재현 | 무해하고 읽는 곳이 없다 |
+| 스크립트 출력의 텍스트 변환 | 재현 | 2026-12-17 사용자 결정. CTP 는 로컬 스크립트의 출력을 `LocalInvoker` 에서 JDK 8 의 UTF-8 로 읽어 UTF-8 이 아닌 바이트를 U+FFFD 로 바꾸고, `readLine` 으로 나눠 `\r` 도 줄 끝으로 삼고, `SSHConnect.extractOutput` 에서 양끝을 `trim` 한다. SSH 로 받은 출력은 한 번에 디코딩하고 `trim` 할 뿐 줄로 나누지 않는다. 바이트를 그대로 둔 testkit 은 `test_local.log`·`feedback.log` 와 판정 파일 `monitor_<envId>.log` 에서 달랐다 (`evidence/shell-gate-ctp-develop.md`). EUC-KR 바이트를 잃는 변환이지만, 결과 파일은 CTP 와 바이트까지 같아야 한다 |
 
 ---
 

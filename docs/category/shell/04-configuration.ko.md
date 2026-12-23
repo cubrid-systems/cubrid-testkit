@@ -54,7 +54,7 @@
 | `TESTKIT_CONTAIN=1` | 런을 자기만의 네임스페이스에 넣는다. 슬롯과 `scenario_ram_mb` 에 **필수** |
 | `TESTKIT_CONTAIN_SH` | `/bin/sh` 위에 bind 할 셸. 찾을 수 있으면 `bash` |
 | `TESTKIT_SLOT_ROOT` | 각 런이 슬롯별 오버레이를 위한 자기 디렉터리를 만드는 곳, 슬롯이 닫힐 때 지워진다. 설정하지 않으면 `/var/tmp/testkit-slots` |
-| `TESTKIT_SLOT_VOLATILE=1` | 슬롯별 오버레이를 `volatile` 로 마운트한다: 슬롯 층에서의 sync 가 아무것도 하지 않고 돌아온다. 기본은 꺼짐인데, sync 가 CTP 가 도는 조건의 일부이기 때문이다. **shell 에서 이것은 `scenario_disk` 나 디스크 레인의 오버레이(`lane_slow_*`)를 통해서만 코퍼스에 닿는다**: 그렇지 않으면 케이스는 CTP 아래에서 그러듯 코퍼스 안 제자리에서 돌고, 그 데이터베이스는 어떤 오버레이 위에도 없다 — 슬롯 여덟 개의 `_01_utility` 가 이것 없이 1,426 초, 있으면 1,401 초 걸렸고, flush 는 똑같이 139,000 번, 판정도 같았다(`project/evidence/parallel-shell.md` §5). sql 의 데이터베이스는 오버레이 위에 있고, 거기서 이것은 슬롯 여덟 개를 1,131 초에서 338–394 초로 만들었다(`project/evidence/sql-native.md` §3). Linux 5.10+ 가 필요하다; sync 가 이미 아무 비용도 들지 않는 tmpfs 에서는 아무것도 바꾸지 않는다 |
+| `TESTKIT_SLOT_VOLATILE=1` | 슬롯별 오버레이를 `volatile` 로 마운트한다: 슬롯 층에서의 sync 가 아무것도 하지 않고 돌아온다. 기본은 꺼짐인데, sync 가 CTP 가 도는 조건의 일부이기 때문이다. **shell 에서 이것은 `scenario_disk` 나 디스크 레인의 오버레이(`lane_slow_*`)를 통해서만 코퍼스에 닿는다**: 그렇지 않으면 케이스는 CTP 아래에서 그러듯 코퍼스 안 제자리에서 돌고, 그 데이터베이스는 어떤 오버레이 위에도 없다 — 슬롯 여덟 개로 돌린 케이스 217 개짜리 묶음 하나가 이것 없이 1,426 초, 있으면 1,401 초 걸렸고, flush 는 똑같이 139,000 번, 판정도 같았다(`project/evidence/parallel-shell.md` §5). sql 의 데이터베이스는 오버레이 위에 있고, 거기서 이것은 슬롯 여덟 개를 1,131 초에서 338–394 초로 만들었다(`project/evidence/sql-native.md` §3). Linux 5.10+ 가 필요하다; sync 가 이미 아무 비용도 들지 않는 tmpfs 에서는 아무것도 바꾸지 않는다 |
 
 그리고 CTP 의 실패 스냅샷, 이것은 동결된 표면 바깥이고 설정할 수 있다:
 

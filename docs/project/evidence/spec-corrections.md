@@ -130,15 +130,14 @@ numbers was too large:
 | | Spec said | Actually | Source |
 |---|---|---|---|
 | shell corpus | 3,722 | **3,452** | `cubrid-testcases-private-ex/shell` |
-| `_01_utility` smoke set | 234 | **217** | same |
-| `_25_unstable` | 204 | **195** | same |
+| the smoke set, one family of it | 234 | **217** | same |
+| the unstable family | 204 | **195** | same |
 | HA tree | 162 | **367** | `cubrid-testcases-private/HA/shell` |
-| `manually` | 12 | **2** | `cubrid-testcases-private/manually` |
+| manual procedures | 12 | **2** | `cubrid-testcases-private` |
 
-The 270 extra files are not tests. They are helpers the cases source or call: `PrintInfo.sh` (38
-copies), `ModifySysConf.sh` (11), `diagdb_parse.sh` (11), `build.sh`, `common.sh`, `sql.sh`. Running
-them as cases would not merely have inflated a count — it would have run 270 scripts standalone that
-were written to run inside another one.
+The 270 extra files are not tests. They are helpers the cases source or call, many of them copied from
+case to case, one of them 38 times. Running them as cases would not merely have inflated a count — it
+would have run 270 scripts standalone that were written to run inside another one.
 
 The naming rule has a reason, and finding it explains the whole thing. `do_check_more_errors` in
 `init_path/shell_utils.sh` derives the result file from the **directory** name:
@@ -153,9 +152,8 @@ nobody wrote.
 
 Two things fell out of chasing it:
 
-- **20 directories contain `cases/*.sh` and no case at all** — `_07_index_enhancement/_01_deadlock_default_isolation`
-  and its `tc_ds_*.sh` among them. They look like tests, they are in the repository, and CTP has
-  never run them. That is a finding for the test owners, not for the port.
+- **20 directories contain `cases/*.sh` and no case at all.** They look like tests, they are in the
+  repository, and CTP has never run them. That is a finding for the test owners, not for the port.
 - **The rule now lives in one function**, `shellsuite.IsCase`, with a test that walks the real
   corpus and asserts it selects exactly what CTP's awk selects — 3,452, agreeing case for case.
 

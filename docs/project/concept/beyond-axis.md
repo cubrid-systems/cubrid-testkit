@@ -92,7 +92,7 @@ this before the feature did. `in-ns.sh` ended in `exec "$@"`, which makes whiche
 PID 1 of the new PID namespace -- and PID 1 must collect orphans. A shell does, so CTP, whose PID 1
 was `bash ctp.sh`, collected what its cases left behind. A Go binary does not, so testkit did not:
 `cub_master` never learned that `cub_server` had exited, and `cubrid server stop` polled through
-`cub_commdb -S` indefinitely. On `_01_sqlx/bug_cubridsus2018` that is 21 s under CTP against over
+`cub_commdb -S` indefinitely. On one case of the smoke set that is 21 s under CTP against over
 twelve minutes under testkit, and 15 s under testkit once a shell is left at PID 1.
 
 In the sandbox it is the wrapper's bug and it is fixed there. **For this entry it is the feature's
@@ -108,9 +108,9 @@ runner documents that it requires one. Neither is written yet.
 |---|---|
 | Blocked on | T: the shell task passing the full-corpus gate (ADR-013) |
 | Improves on | T: `Test.runAll` — one case at a time, per machine |
-| Today | one case at a time. `_01_utility` is 217 cases at a measured median of 12 s: **66 minutes, serially**, and the full corpus is 3,452 -- around sixteen hours a runner. Two cases cannot share a machine today because they would collide on the master port, the broker ports, the shared-memory ids, `cubrid.conf` and `databases.txt` -- and because the reset would kill each other's servers. `RestoreScript` is not the reason: it measures 0.00 s |
+| Today | one case at a time. The smoke set, one family of the corpus, is 217 cases at a measured median of 12 s: **66 minutes, serially**, and the full corpus is 3,452 -- around sixteen hours a runner. Two cases cannot share a machine today because they would collide on the master port, the broker ports, the shared-memory ids, `cubrid.conf` and `databases.txt` -- and because the reset would kill each other's servers. `RestoreScript` is not the reason: it measures 0.00 s |
 | Beyond | each case gets its own instance — own port, own shared-memory id, own data directory — so N run at once on one machine. The per-instance parameters this needs are the ones `ConfigureScript` already writes; what is missing is allocating them per case rather than per machine |
-| Evidence | wall-clock for `_01_utility` at N=1 against N=4 and N=8, with verdicts identical to the serial run — **identical, not merely similar**: a case that passes only when it has the machine to itself is a finding, not an acceptable cost |
+| Evidence | wall-clock for the smoke set at N=1 against N=4 and N=8, with verdicts identical to the serial run — **identical, not merely similar**: a case that passes only when it has the machine to itself is a finding, not an acceptable cost |
 | Risk | this is where the parallel-run bugs live. It must not ship before the serial version is proven, or a difference has two possible causes |
 
 **What a slot is.** Everything below has to differ between two cases running at
@@ -184,7 +184,7 @@ the path; the IPC namespace covers the segments the same way, and the package wa
 deleted on 2026-09-13 rather than left as code nothing reaches.
 
 What it costs is the outside, and the cost is nameable: six of the 3,452 cases
-mention wget or curl and only one, `_06_issues/_25_2h/cbrd_26350`, fetches a URL
+mention wget or curl and only one fetches a URL
 that is genuinely external. The 201 cases that say `localhost`, the 34 that say
 `127.0.0.1` and the 126 that read the hostname are all unaffected.
 
@@ -204,7 +204,7 @@ The fourth is the one worth pausing on: it is the *cost* of the network
 namespace's simplification. Removing the need to allocate ports is what made
 every slot want the same socket path.
 
-**Measured, over `_01_utility`'s 217 cases, one lever at a time.** Every arm ran
+**Measured, over the smoke set's 217 cases, one lever at a time.** Every arm ran
 eight slots unless it says otherwise, on a corpus laid down fresh from the
 repository, and each row changes one thing from the row above it:
 
@@ -373,7 +373,7 @@ and the switch is a system parameter that exists — `query_trace_format`, whose
 **Where the time actually goes, measured.** The runner is not the problem, and the number says how
 much not: over 217 cases the runner spends **52 s against the cases' 3,922** -- 1%, or 0.2 s a case.
 `RestoreScript` between cases measures 0.00 s. The rest is inside the cases, and over all 217 of
-`_01_utility` the two runners spend it identically:
+the smoke set the two runners spend it identically:
 
 | | CTP | testkit |
 |---|---:|---:|
@@ -402,13 +402,13 @@ cases) creates a database, so every case pays this.**
 What a case spends it on is visible in its own trace:
 
 ```
-+ cubrid createdb -r csqldb --db-volume-size=20M en_US
++ cubrid createdb <db> --db-volume-size=20M en_US
   Creating database with 64.0M size using locale en_US.
   The total amount of disk space needed is 1.1G.
-+ cubrid server start csqldb
++ cubrid server start <db>
   ... the actual test ...
-+ cubrid server stop csqldb
-+ cubrid deletedb csqldb
++ cubrid server stop <db>
++ cubrid deletedb <db>
 ```
 
 **The case asked for 20M and the engine laid out 1.1 GB**, of which 707 MB is really on disk. Across
@@ -434,7 +434,7 @@ ASCII and hold absolute paths, and `databases.txt` needs the entry. Both are tex
 
 **The key has to carry the name.** Keyed on options alone the copy has to be renamed, and
 `cubrid renamedb` costs 3.13 s -- it eats half the saving. Keyed on `(name, options, charset,
-build)` there is nothing to rename. `_01_utility` uses 64 such keys against 16 option-only ones, so
+build)` there is nothing to rename. The smoke set uses 64 such keys against 16 option-only ones, so
 the cache is bounded by disk rather than by correctness: at 356 MB a template, the six most-used
 keys cover 56% of the 223 calls for about 2 GB.
 
@@ -449,7 +449,7 @@ snapshot when recovery fails. `cubrid_createdb` — what cases actually call —
 `createdb`. The pattern is not a new idea here; it is one function away from being general.
 
 | Beyond | **memoise `cubrid_createdb`.** Normalise its arguments into a key; copy the prepared database when one exists for that key, create it and keep it when one does not. `create_ccidb` in the same file already does this for one fixed database, so the shape is CTP's own |
-| Evidence | `selfcheck.sh` over `_01_utility` with the cache off and then on: **verdicts identical case by case**, not merely the same counts, and wall clock roughly halved. The instrument for this already exists and its floor is measured — two runs of one runner differ by 24 lines in `feedback.log` and none at all in the four files that carry verdicts, so a verdict that moves is a finding rather than noise. `_25_unstable` gets the same treatment: it is the family whose own readme says it depends on elapsed time, and a case that only passes when creation is slow is a finding, not an acceptable cost |
+| Evidence | `selfcheck.sh` over the smoke set with the cache off and then on: **verdicts identical case by case**, not merely the same counts, and wall clock roughly halved. The instrument for this already exists and its floor is measured — two runs of one runner differ by 24 lines in `feedback.log` and none at all in the four files that carry verdicts, so a verdict that moves is a finding rather than noise. The unstable family gets the same treatment: its own readme says it depends on elapsed time, and a case that only passes when creation is slow is a finding, not an acceptable cost |
 | Where it goes | `init.sh`'s `cubrid_createdb`, which **both runners call**. That is what keeps criterion 2 satisfiable: the change does not distinguish CTP from testkit, so a comparison across it stays a comparison. What it does change is old behaviour against new, and `selfcheck.sh` is exactly the instrument for that |
 | Risk | a wrong key copies the wrong database, and that failure is silent. The mitigation is that the key *is* the parameters: same key, same database by construction. An argument the key does not understand falls through to a real `createdb` rather than being guessed at |
 | Not in the key | the parameters cases actually change. `supplemental_log`, `unicode_input_normalization`, `dont_reuse_heap_file`, `isolation_level` and `lock_timeout_in_secs` were each set before a `createdb` and the resulting files compared: **identical every time**, against `db_page_size` and `db_volume_size` which differ as they should. These are read by the server at startup, which happens after the copy, so a case's edit still takes effect. Hashing the whole `cubrid.conf` into the key -- the first thing this entry proposed -- would have missed the cache for the 46 cases that set `supplemental_log` and gained nothing |
@@ -518,7 +518,7 @@ Verdicts identical case by case, and the eight failures are the machine's, not t
 fail in the `wait` arm too. The wall clock barely moves because these fourteen are heavy cases that
 spend their time on their own work -- this run was for the output, not for the speed.
 
-**Over the corpus, and what it found.** `verify` across `_01_utility`'s 217 cases took 173 fast
+**Over the corpus, and what it found.** `verify` across the smoke set's 217 cases took 173 fast
 paths and **three of them wrote something the engine did not say**: `Calling java stored procedure
 is allowed`, on a start where the engine had printed no such line.
 
@@ -653,9 +653,9 @@ easier to make now, while there is one runner, than after there are four.
 | Improves on | T: nothing. Nobody put the 20 GB there on purpose |
 | Kind | **correctness first, then speed** |
 
-**The measurement that started this.** The `_01_utility` tree is 105 MB in git and
-**20 GB on this machine**, with 125 files over 10 MB in it -- `xdb_lgat`,
-`testdb_lgar_t`, database volumes from runs that ended weeks ago. Cases create
+**The measurement that started this.** The smoke set's tree is 105 MB in git and
+**20 GB on this machine**, with 125 files over 10 MB in it -- logs, archive
+logs and database volumes from runs that ended weeks ago. Cases create
 their databases in their own directory and do not all delete them, and nothing
 puts the tree back. Every run since has been reading and writing over that, and
 **upstream's CI has the same tree and the same problem**.
@@ -712,8 +712,7 @@ Sampling the upper layer directly while an arm ran says where the difference is.
 
 It goes **down**, so it is not accumulation -- which was the first reading, and it
 was wrong. Of the 817 MB at the end, two directories held 813:
-`_17_loaddb/_enhance_1002` at 531 MB and
-`_19_loaddb_parameter/bigdata_alltype_test` at 282. The other 215 held under a
+531 MB in one and 282 in the other. The remaining 215 held under a
 megabyte each. Subtract, and case 112 had **3,917 MB in flight across eight
 slots** -- the sum of the eight largest case databases to within 2%. Six of the
 eight slots were holding a 512 MB database at the same time.
@@ -752,7 +751,7 @@ Three different questions, and the measurement answers them differently.
 **One per slot** does not help the part that is breaking. The working set is the
 sum of what the slots hold, and splitting the pool does not shrink that sum -- it
 makes it worse, because each slot's ceiling then has to cover the **largest**
-directory it might draw. That is `_18_unloaddb/itrack_10010` at 1,078 MB, so
+directory it might draw. That is 1,078 MB (case E below), so
 eight private ceilings want 8.6 GB where one shared pool that flexes needed 6.
 
 **One per lane is the idea worth having**, and it is not the same thing. A set of
@@ -762,19 +761,19 @@ it. The durations say how lopsided that is:
 
 | | took | what memory is worth to it |
 |---|---:|---|
-| `bug_xdbms420` | 0 s | the whole fixed cost, ~2.6 s |
-| `bug_cubrid2125` | 6 s | ~40% of the case |
-| `bug_xdbms49` | 19 s | ~14% |
-| `_15_backupdb/itrack_10002` | 195 s | ~1%, and it holds the memory for three minutes |
-| `_18_unloaddb/itrack_10003` | 166 s | ~2% |
-| `_03_start_server/itrack_10004` | 125 s | ~2%, and it is *waiting*, not working |
+| one of the shortest | 0 s | the whole fixed cost, ~2.6 s |
+| a short one | 6 s | ~40% of the case |
+| one above the median | 19 s | ~14% |
+| case A, the longest | 195 s | ~1%, and it holds the memory for three minutes |
+| case B | 166 s | ~2% |
+| case C | 125 s | ~2%, and it is *waiting*, not working |
 
 Over the whole family: **17 cases of 217 are 41% of the case-seconds**. Send those
 to disk and the fast pool needs a fraction of what it needs now -- which is the
 same thing as saying the ceiling stops being the binding constraint on the slot
 count.
 
-An earlier version of this table quoted three `_01_sqlx` cases at 182, 183 and
+An earlier version of this table quoted three other cases at 182, 183 and
 183 s. They are 8.8, 12.4 and 38.4 s, measured three times on develop, and they
 pass. The 183 s came from a serial arm that had no `parallel_slots` and therefore
 no network namespace, so it shared port 1523 with leftover masters and another
@@ -805,7 +804,7 @@ long. Reviewed, and the answer is in three parts.
 
 **The harness is clean.** CTP's `init_path` has one sleep on the hot path, the
 `sleep 0.05` in B-T9's readiness poll. `make_ha_*.sh`, `ha_common.sh` and
-`rqg_init.sh` hold the rest, and `_01_utility` sources none of them. The corpus
+`rqg_init.sh` hold the rest, and the smoke set sources none of them. The corpus
 itself has 176 `sleep 1` and 41 `sleep 2` across 217 cases, but not in the long
 ones: of the six longest, four have no sleep at all and the other two have one
 each.
@@ -815,17 +814,15 @@ work.** Across three independent arms:
 
 | | nocache | ranked | dbvol20 | spread |
 |---|---:|---:|---:|---:|
-| `_15_backupdb/itrack_10002` | 195.0 | 192.9 | 193.9 | 1% |
-| `_18_unloaddb/itrack_10003` | 166.4 | 165.4 | 162.4 | 2% |
-| `_03_start_server/itrack_10004` | 124.8 | 123.2 | 123.1 | 1% |
-| `_03_start_server/itrack_10003` | 115.7 | 114.5 | 115.2 | 1% |
-| `_18_unloaddb/itrack_10010` | 111.8 | 111.6 | 110.4 | 1% |
+| A | 195.0 | 192.9 | 193.9 | 1% |
+| B | 166.4 | 165.4 | 162.4 | 2% |
+| C | 124.8 | 123.2 | 123.1 | 1% |
+| D | 115.7 | 114.5 | 115.2 | 1% |
+| E | 111.8 | 111.6 | 110.4 | 1% |
 
-**And two of them are pure waiting, in the engine.** `_03_start_server/itrack_10003`
-is 37 lines with no sleep and no loop, and it takes 115 seconds three times
-running. Both `_03_start_server` cases deliberately break the PL/Java
-environment -- one moves `pl_server.jar` aside, the other does `rm -rf
-$CUBRID/vm` and `unset JAVA_HOME` -- set `stored_procedure=yes`, and expect
+**And two of them are pure waiting, in the engine.** Case D
+is a short script with no sleep and no loop, and it takes 115 seconds three times
+running. Both C and D deliberately break the PL/Java environment and expect
 `cubrid server start` to report the failure. What they are waiting for is
 `server_monitor_task` in `src/sp/pl_sr.cpp`:
 
@@ -928,7 +925,7 @@ gets this exactly backwards.
 
 | | |
 |---|---|
-| Measures | the whole corpus, not one family. Everything before this was `_01_utility`, which is 6% of it |
+| Measures | the whole corpus, not one family. Everything before this was the smoke set, which is 6% of it |
 | Kind | **the map the speed work needs**, and four ideas that come out of it |
 
 The first run over the whole shell corpus — 3,444 cases after CI's two exclusions,
@@ -971,21 +968,20 @@ up, and memory is what bounds the slot count.
 
 #### 2. `db_volume_size`, which one case turns into nine gigabytes
 
-Sampled mid-run, `_06_issues/_11_1h/bug_bts_4823` held **9,091 MB** — 251 volume
+Sampled mid-run, one case's directory held **9,091 MB** — 251 volume
 files of exactly 536,870,912 bytes, because every volume it extends into is
 created at `db_volume_size`. It alone drove the corpus tmpfs to 92% of a 14 GB
 ceiling and nearly cost the run its verdicts.
 
 At 20M that case becomes about 360 MB, and every case that does not name its own
-size becomes ~175 MB smaller. On `_01_utility` it took the peak from 7,675 MB to
+size becomes ~175 MB smaller. On the smoke set it took the peak from 7,675 MB to
 5,353 and the wall clock from 407 s to 391.
 
 It costs three cases, and two have a specific cause: they assume a fresh database
 has exactly one data volume, which stops being true when 20M is too small for the
-catalog and `createdb` adds `_x001` itself. `_07_addvoldb/itrack_10005` asserts
-the volume it added is `_x001` and gets `_x002`; `_09_renamedb/bug_xdbms265`
-writes a control file naming volume 0 only and `renamedb` then refuses. Both are
-cases to update. The third, `_27_emergency_patch_logdb/bug_xdbms278`, did not
+catalog and `createdb` adds `_x001` itself. One asserts the number of the volume
+it added and gets one higher; the other gives a utility a control file naming
+volume 0 only, which it then refuses. Both are cases to update. The third did not
 reproduce in isolation.
 
 With 1 and 2 done, sixteen slots is a memory question that has been answered
@@ -1000,9 +996,8 @@ Durations cluster where a timeout is, and two clusters are visible:
   "Where the long cases spend their time" above. `// TODO: parameterize this` sits
   over the constant.
 - **306–319 s, six cases.** A 300-second wall somewhere, not yet identified.
-  `_02_sqlx_init/_19_index_scan_in_oid_order/itrack_10001` at 319 s,
-  `_06_issues/_14_1h/bug_bts_12628` at 310, and four more within four seconds of
-  each other. Finding it is one afternoon and worth roughly 1,500 case-seconds.
+  One at 319 s, one at 310, and four more within four seconds of each other.
+  Finding it is one afternoon and worth roughly 1,500 case-seconds.
 
 #### 4. The fixed cost, which half the corpus is made of
 
@@ -1024,7 +1019,7 @@ case-seconds; a second off all 3,444 is nearly an hour of serial work.
 |---|---|
 | Improves on | T: the `HA/shell` corpus and `make_ha.sh` |
 | Two groups | **A — the topology holding still**, which is what these suites are for. **B — the topology as the subject**, admitted and deferred. `design/module-ha.md` §4 |
-| Today, measured over all 373 cases | **Synchronisation is the clock**: 244 of 373 sleep, 726 times, **20,370 seconds — 5h39m**. Both the cost and a correctness bug, since a sleep too short fails for a reason that is not the engine's and one too long passes without waiting. **And the corpus ships the fix it does not use** — `wait_for_slave` writes a marker row on the master and polls the slave until it arrives; 136 cases call it, 244 sleep, 91 do both. **A case can be incapable of failing**: `_22_ha/bug_xdbms3769` calls `wirte_nok`, and nothing looks for more |
+| Today, measured over all 373 cases | **Synchronisation is the clock**: 244 of 373 sleep, 726 times, **20,370 seconds — 5h39m**. Both the cost and a correctness bug, since a sleep too short fails for a reason that is not the engine's and one too long passes without waiting. **And the corpus ships the fix it does not use** — `wait_for_slave` writes a marker row on the master and polls the slave until it arrives; 136 cases call it, 244 sleep, 91 do both. **A case can be incapable of failing**: one misspells `write_nok`, and nothing looks for more |
 | Group A — beyond | P1 a wait that is a poll on state, not a sleep. **P7 — shipped 2026-09-21**: `testkit check-cases` reads a corpus against its helper library and reports the cases that cannot fail. First run found **7 misspelt verdict calls and 3 self-comparisons in the shell corpus's 3,475** and 1 in the HA corpus's 373; every one read back against the source, all but one of the typos sitting in the `else` branch that was the only line that would have reported the failure. P2's setup half — a transition waited for rather than slept through, which matters because **263 of 373 cases move the topology as setup** and a setup transition that did not finish leaves the comparison after it measuring nothing and reporting green |
 | Group A — evidence | the corpus's 20,370 seconds fall to what the engine actually takes, **with no verdict changing** against the two-machine baseline; and every case that cannot reach its own failure path is named. **P1 measured 2026-09-21 on four cases**: seven sleeps became `wait_for_slave`, four verdicts unchanged, 389 s to 316 s, the wait costing ~1.3 s where the sleep cost 5–30 (`evidence/ha/p1-sleep-to-wait.md`) |
 | Group A — what it needs | the corpus, the patch set and the runner. **No fault verb, no sandbox node flavour, no second machine** — except for the verification, which needs the baseline that is owed anyway |
@@ -1053,7 +1048,7 @@ case-seconds; a second off all 3,444 is nearly an hour of serial work.
 | Improves on | T: `dispatch.Queue`, `feedback.CaseStopRetry` |
 | Today | a retried case reports only its final attempt. `feedback.log` carries the intermediate ones, and nothing adds them up |
 | Beyond | every attempt is recorded and the case is classified: deterministic failure, passed on retry, or alternating. A build with 3 hard failures and 40 flakes is a different situation from one with 43 failures, and today they print the same |
-| Evidence | a run over `_25_unstable` — 195 cases whose own readme says they depend on machine load — separates into classes that match what that readme predicts |
+| Evidence | a run over the unstable family — 195 cases whose own readme says they depend on machine load — separates into classes that match what that readme predicts |
 
 ### B-T6. Ask a case why it is slow — **idea**
 
@@ -1142,9 +1137,9 @@ does not separate them:
 
 ```
 timeout 720s                    timeout 1500s
-bug_bts_12913   start  720s     bug_bts_12913   start  750s
-bug_bts_12913   start  720s     bug_bts_12913   start  814s
-bug_bts_4823    start  720s     bug_bts_4823    start  841s
+directory 1     start  720s     directory 1     start  750s
+directory 2     start  720s     directory 2     start  814s
+directory 3     start  720s     directory 3     start  841s
 ```
 
 `case_sizes` records what each directory was holding when its last case retired

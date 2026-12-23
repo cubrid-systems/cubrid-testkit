@@ -71,7 +71,7 @@ const keeperScript = `while :; do sleep 3600 & wait $!; done`
 // B-T3 has to produce.
 //
 // What it costs is the outside. Six of the 3,452 cases mention wget or curl and
-// one of them, _06_issues/_25_2h/cbrd_26350, fetches a URL that is genuinely
+// one of them fetches a URL that is genuinely
 // external; the rest are aimed at localhost or a broker. 201 cases say
 // localhost and 34 say 127.0.0.1, all of which work here, and the 126 that read
 // the hostname are unaffected because the UTS namespace is not among these.

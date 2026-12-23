@@ -36,8 +36,8 @@ import (
 //
 // The name of a patch is the case's path under the scenario, flattened:
 //
-//	_06_issues/_17_1h/cbrd_20760_1/cases/cbrd_20760_1.sh
-//	  -> $TESTKIT_PATCHES/shell/_06_issues~_17_1h~cbrd_20760_1.patch
+//	_01_alpha/_02_beta/case_a/cases/case_a.sh
+//	  -> $TESTKIT_PATCHES/shell/_01_alpha~_02_beta~case_a.patch
 //
 // Flat rather than a mirror of the corpus, because the corpus is five levels
 // deep and this set is not: `ls $TESTKIT_PATCHES/shell` should show everything a run

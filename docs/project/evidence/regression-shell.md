@@ -15,7 +15,7 @@
 
 | | |
 |---|---|
-| Cases | 4 real cases from `_01_utility`: `_23_optimizedb/itrack_10001`, `_38_csql/csql1`, `_38_csql/csql_help`, `_12_spacedb/itrack_10002` |
+| Cases | 4 real cases from the smoke set, called A to D here. C drives `csql` through an `expect` script |
 | Engine | CUBRID 11.3.5.1275-0e31336, a normal (non-ASan) build, its own install and `CUBRID_DATABASES` |
 | Mode | local — the configuration names no `env.instanceN`, which is CTP's own local mode |
 | CTP | `bash bin/ctp.sh shell -c shell.conf` |
@@ -49,7 +49,7 @@ was written for.
 
 ## 2. Result
 
-Both runners: **3 passed, 1 failed** — the same case (`csql1`) failing on both, the same summary
+Both runners: **3 passed, 1 failed** — the same case (B) failing on both, the same summary
 counters, exit code 0.
 
 After normalisation, of the ten files a run leaves behind:
@@ -118,7 +118,7 @@ reset: `ps -u $USER -f`, `ps -ef | grep cub`, `netstat -n -e -p -a` and `ipcs`. 
 alone accounted for over 1,500 lines of raw difference and is masked, because **two consecutive CTP
 runs cannot reproduce it either** — it is a snapshot of everything happening on the box.
 
-**What was written here first was wrong.** It said the `csql1` case got further in the testkit run
+**What was written here first was wrong.** It said case B got further in the testkit run
 than in the CTP run — more SQL executed, more `sed` normalisation, `dos2unix: command not found`
 sixteen times rather than four — and blamed 3-5. The case did not get further. **Its console output
 was written to the worker log twice**, and the second copy is what the extra `dos2unix` lines are.
@@ -135,8 +135,8 @@ only. `feedback.log` and `test-shell.xml` were already right — the banner appe
 each on both sides — so nothing frozen changed. `TestAWorkerRunsCasesAndRecordsTheirVerdicts` now
 counts the console in the worker log and requires one, and fails if the defect is put back.
 
-**Removing the duplicated block from the recorded log takes the count from 650 to 154**, and the
-csql1 section from 544 normalised lines against CTP's 542 — that is, the case behaved the same on
+**Removing the duplicated block from the recorded log takes the count from 650 to 154**, and
+case B's section from 544 normalised lines against CTP's 542 — that is, the case behaved the same on
 both runners, line for line. That number is a simulation on the stored artifact, not a fresh run;
 the next run measures it for real.
 
@@ -149,7 +149,7 @@ What the 154 are:
 | `LD_LIBRARY_PATH` | 9 | 3-5; the harness change removes it on the next run |
 | blank lines | 8 | trailing the above |
 | `rm -rf $CUBRID/log/*` | 2 | 3-2 |
-| `csql_help`'s console shape | 10 | **open** — see below |
+| case C's console shape | 10 | **open** — see below |
 
 **Corrected 2026-09-07.** The last row said "`diff` alignment — lines whose
 bytes are identical, paired inside a changed hunk", and that was wrong. The
@@ -160,8 +160,8 @@ CTP      \tCUBRID SQL Interpreter
 testkit  \t\tCUBRID SQL Interpreter\r
 ```
 
-An extra leading tab and a carriage return, on every line of the `_38_csql/
-csql_help` case's `csql` session. It was written off because `diff` reports
+An extra leading tab and a carriage return, on every line of
+case C's `csql` session. It was written off because `diff` reports
 such a pair the same way it reports an alignment artifact, and the difference
 was not looked at. Replacing `diff` with `comm` — the two files are sorted, so
 `comm` is the exact multiset difference and has no alignment step to blame —

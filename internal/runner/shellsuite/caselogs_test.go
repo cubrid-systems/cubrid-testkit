@@ -37,17 +37,17 @@ func TestCaseLogsSitBesideTheFrozenTree(t *testing.T) {
 // is unique when one case runs at a time and stops being so at eight.
 func TestTwoCasesInTheSameSecondDoNotCollide(t *testing.T) {
 	const sc = "/corpus/shell"
-	a := destOf("/logs", sc, sc+"/_06_issues/bug_a/cases/bug_a.sh", 1)
-	b := destOf("/logs", sc, sc+"/_06_issues/bug_b/cases/bug_b.sh", 1)
+	a := destOf("/logs", sc, sc+"/_01_alpha/case_a/cases/case_a.sh", 1)
+	b := destOf("/logs", sc, sc+"/_01_alpha/case_b/cases/case_b.sh", 1)
 	if a == b {
 		t.Fatalf("two cases share a destination: %s", a)
 	}
-	if !strings.Contains(a, "bug_a") {
+	if !strings.Contains(a, "case_a") {
 		t.Errorf("the destination does not name the case: %s", a)
 	}
 	// A retry is a second capture of the same case and must not overwrite the
 	// first: the pair is the whole point when a case is intermittent.
-	if r := destOf("/logs", sc, sc+"/_06_issues/bug_a/cases/bug_a.sh", 2); r == a {
+	if r := destOf("/logs", sc, sc+"/_01_alpha/case_a/cases/case_a.sh", 2); r == a {
 		t.Errorf("a retry overwrote the first attempt: %s", r)
 	}
 }
@@ -57,8 +57,8 @@ func TestTwoCasesInTheSameSecondDoNotCollide(t *testing.T) {
 // which is what the first version did.
 func TestTheDestinationIsTheCaseAsTheCorpusNamesIt(t *testing.T) {
 	const sc = "/tmp/somewhere/deep/corpus/shell"
-	got := destOf("/logs", sc, sc+"/_06_issues/_14_1h/bug_a/cases/bug_a.sh", 1)
-	if want := "/logs/_06_issues/_14_1h/bug_a/cases"; got != want {
+	got := destOf("/logs", sc, sc+"/_01_alpha/_02_beta/case_a/cases/case_a.sh", 1)
+	if want := "/logs/_01_alpha/_02_beta/case_a/cases"; got != want {
 		t.Errorf("destination is %q, want %q", got, want)
 	}
 	// A case outside the scenario -- a hand-edited list -- still gets somewhere

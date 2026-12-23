@@ -380,10 +380,10 @@ const secs = s => s == null ? '—'
 // every row and would push the part that differs off the edge.
 //
 // It cannot be "the last two segments", which is what this was. That happened to
-// be right while the scenario root was _01_utility and a case sat at
+// be right while the scenario root was one family and a case sat at
 // <family>/<case>/cases/, and it silently dropped the family the moment the
-// whole corpus was run: _06_issues/_14_1h/bug_bts_12352 rendered as
-// "_14_1h/bug_bts_12352", and a sub-family on its own says nothing about which
+// whole corpus was run: _01_alpha/_02_beta/case_a rendered as
+// "_02_beta/case_a", and a sub-family on its own says nothing about which
 // family it is in.
 //
 // So it starts at the first segment that looks like a family -- _NN_something,

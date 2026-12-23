@@ -143,12 +143,10 @@ func inContainer() bool {
 // $USER said the user outside while every process in the namespace ran as root, and 23 of
 // the corpus's 24 uses of $USER are a process or IPC filter -- `ps -u $USER`,
 // `ipcs | grep $USER`, `ps -ef | grep $USER`. All of them silently matched
-// nothing. Seven cases failed on it directly: _37_cubrid/_01_service,
-// _02_server, _03_manager and bug_xdbms79, _34_cub_auto/bug_xdbms212,
-// _35_cub_js/bug_xdbms212 and _36_cub_master/bug_xdbms40 -- exactly the set of
-// cases in the corpus that select processes by user. _02_server printed
-// "cubrid server start: success" and then "DB testdb can't start!" on the next
-// line, because `ps -u <that user>` could not see the server it had just started.
+// nothing. Seven cases failed on it directly -- exactly the set of cases in the
+// corpus that select processes by user. One of them printed "cubrid server
+// start: success" and reported on the next line that the server had not started,
+// because `ps -u <that user>` could not see the server it had just started.
 //
 // CTP's own cleanup is on the same list (init.sh kills by `ps -u $USER` and
 // sweeps broker segments by `ipcs | grep $USER`), so it has been finding nothing

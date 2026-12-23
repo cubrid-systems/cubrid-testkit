@@ -110,8 +110,8 @@ its own block:
 
 ```
 PATCHED  2 case(s) ran against a patch, on both sides
-  _08_shard~_02_cubrid_broker01
-  _08_shard~_03_cubrid_broker02
+  my_family~case_a
+  my_family~case_b
 ```
 
 **A patch that no longer applies stops the shard**, writes no report, and says
@@ -131,7 +131,7 @@ moved from a file to a verdict. `selfcheck.sh` runs one runner twice and reports
 what it disagrees with itself about:
 
 ```sh
-./selfcheck.sh "$CORPUS/_01_utility" /somewhere/out testkit
+./selfcheck.sh "$CORPUS/my_family" /somewhere/out testkit
 ```
 
 Skipping this step makes every unstable case read as a runner difference, which
@@ -143,7 +143,7 @@ that does not is not evidence until its cases have produced one. So run it where
 `compare.sh` found something, not everywhere first -- a third full run costs as
 much as the comparison it is meant to qualify.
 
-**It also measures the floor.** Two runs of the same runner over `_01_utility`
+**It also measures the floor.** Two runs of the same runner over the smoke set
 differ by this much, and a difference smaller than this means nothing:
 
 | | |
@@ -199,7 +199,7 @@ Run against the four-case artifacts of 2026-09-02, with the console-duplication
 defect fixed: 154 differences, 143 of them classified, **11 new**. Ten are one
 finding.
 
-The `_38_csql/csql_help` case drives `csql` through an `expect` script, and the
+One of the four cases drives `csql` through an `expect` script, and the
 two runs disagree about the shape of its output:
 
 ```

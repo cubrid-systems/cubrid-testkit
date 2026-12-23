@@ -222,7 +222,7 @@ awk -F "/" '{ if( $(NF-2)".sh"== $NF) print }'
 즉 **파일 이름이 두 단계 위 디렉터리 이름 + `.sh`** 여야 하고, `cases` 라는 세그먼트는 검사조차
 하지 않는다. 이유는 `init_path/shell_utils.sh` 의 `do_check_more_errors` 가 결과 파일 이름을
 **디렉터리 이름**에서 만드는데(`${case_name}.result`) 러너는 **스크립트 이름**에서 만들기 때문이다 —
-둘이 같을 때만 일치한다. 이 규칙 때문에 `cases/` 안의 `PrintInfo.sh`·`common.sh` 같은 270개
+둘이 같을 때만 일치한다. 이 규칙 때문에 `cases/` 안의 270개
 헬퍼가 케이스가 아니며, 코퍼스 크기도 3,722 이 아니라 **3,452** 다 (ADR-013 재계수).
 
 ### 3-2. answer variant — **F1**
@@ -812,7 +812,7 @@ CTP 내부에서는 **어디서도 호출되지 않는다**. 외부 CI/수동 �
 
 | 마커 | CTP 밖에서 참조하는 곳 | 판정 |
 |---|---|---|
-| **`found core file`** | **`cubrid-testcases-private-ex` 의 케이스 2곳** — `shell/_06_issues/_18_2h/bug_bts_22449/cases/bug_bts_22449.sh`, `shell_heavy/cbrd_21070/cases/cbrd_21070.sh` | **F1 확정. 완화 불가** — NG1 동결 자산이 직접 grep 한다 |
+| **`found core file`** | **`cubrid-testcases-private-ex` 의 케이스 2곳** — `shell` 에 하나, `shell_heavy` 에 하나 | **F1 확정. 완화 불가** — NG1 동결 자산이 직접 grep 한다 |
 | `Result Root Dir` | `cubrid-testcases` 의 `ConsoleBO.log` 3곳 — 실행이 남긴 *산출물*이지 소비자가 아니다 | F1 유지 (소비자 미발견, 보수적) |
 | `flag: OK` | `doc/isolation_guide.md` — 문서 | F1 유지 (소비자 미발견, 보수적) |
 | `Testing End!` · `TOTAL_ELAPSE_TIME` | 없음 | F1 유지 (소비자 미발견, 보수적) |

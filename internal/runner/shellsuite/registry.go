@@ -78,7 +78,7 @@ func staleDatabases(scenario string) []string {
 // entry outlives the database it names.
 //
 // Then the next case in this slot that walks the registry fails on it. Observed
-// on a full-corpus run: db25452 registered at a path this runner had already
+// on a full-corpus run: a database registered at a path this runner had already
 // reclaimed, in the same slot, with 38 timezone cases still to come -- and
 // make_tz -g extend runs `cubrid gen_tz -g extend` against every name it finds.
 //

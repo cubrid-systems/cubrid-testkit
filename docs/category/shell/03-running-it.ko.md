@@ -58,7 +58,7 @@ TESTKIT_CONTAIN=1 TESTKIT_NATIVE=shell bin/testkit shell -c shell.conf
 스위트가 어떤 케이스는 믿을 수 없다고 말해준 다음에:
 
 ```bash
-bin/testkit run-shell --loop --maxloop 200 _01_utility/_38_csql/csql1
+bin/testkit run-shell --loop --maxloop 200 my_family/my_case
 ```
 
 케이스 디렉터리에서 `touch STOP` 하면 진행 중인 시도가 끝난 뒤 루프가 멈춘다.

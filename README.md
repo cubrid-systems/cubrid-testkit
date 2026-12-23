@@ -170,7 +170,7 @@ Another CLI tree — one case, looped until it fails, which is what you reach fo
 has told you a case is unreliable:
 
 ```bash
-testkit run-shell --loop --maxloop 200 _01_utility/_38_csql/csql1
+testkit run-shell --loop --maxloop 200 my_family/my_case
 testkit run-shell -h
 ```
 

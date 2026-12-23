@@ -58,7 +58,7 @@ rather than handing it to CTP.
 After the suite has told you a case is unreliable:
 
 ```bash
-bin/testkit run-shell --loop --maxloop 200 _01_utility/_38_csql/csql1
+bin/testkit run-shell --loop --maxloop 200 my_family/my_case
 ```
 
 `touch STOP` in the case directory ends the loop after the attempt in flight.

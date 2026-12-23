@@ -26,9 +26,9 @@ func writeFile(t *testing.T, path, body string) {
 func TestAPatchIsFoundByTheCasePath(t *testing.T) {
 	scenario := t.TempDir()
 	pdir := t.TempDir()
-	script := filepath.Join(scenario, "_08_shard", "x", "cases", "x.sh")
+	script := filepath.Join(scenario, "_02_beta", "x", "cases", "x.sh")
 	writeFile(t, script, "echo hi\n")
-	writeFile(t, filepath.Join(pdir, "_08_shard~x.patch"), "")
+	writeFile(t, filepath.Join(pdir, "_02_beta~x.patch"), "")
 	writeFile(t, filepath.Join(pdir, "_99_gone~y.patch"), "")
 
 	p, err := Load(pdir, scenario, ".sh", []string{script})
@@ -58,11 +58,11 @@ func TestAPatchIsFoundByTheCasePath(t *testing.T) {
 // The name drops the two segments that carry no information.
 func TestPatchNameDropsWhatCarriesNoInformation(t *testing.T) {
 	for _, c := range []struct{ script, want string }{
-		{"/c/_06_issues/_17_1h/cbrd_20760_1/cases/cbrd_20760_1.sh", "_06_issues~_17_1h~cbrd_20760_1"},
-		{"/c/_08_shard/_02_cubrid_broker01/cases/_02_cubrid_broker01.sh", "_08_shard~_02_cubrid_broker01"},
+		{"/c/_01_alpha/_02_beta/case_a/cases/case_a.sh", "_01_alpha~_02_beta~case_a"},
+		{"/c/_03_gamma/_02_delta01/cases/_02_delta01.sh", "_03_gamma~_02_delta01"},
 		// A directory with more than one case keeps both names, because there
 		// the file name is the only thing telling them apart.
-		{"/c/_06_issues/_25_1h/cbrd_24741/01_basic/cases/01_basic.sh", "_06_issues~_25_1h~cbrd_24741~01_basic"},
+		{"/c/_01_alpha/_02_beta/case_b/01_first/cases/01_first.sh", "_01_alpha~_02_beta~case_b~01_first"},
 		{"/elsewhere/x.sh", ""},
 	} {
 		if got := Name("/c", c.script, ".sh"); got != c.want {
@@ -181,8 +181,8 @@ func TestTheRunRecordsWhatItActuallyPatched(t *testing.T) {
 		t.Fatal("a run that patched nothing should not leave a record saying it did")
 	}
 
-	p.Applied("/c/shell/_08_shard/x/cases/x.sh", "$TESTKIT_PATCHES/shell/_08_shard~x.patch")
-	p.Applied("/c/shell/_06_issues/y/cases/y.sh", "$TESTKIT_PATCHES/shell/_06_issues~y.patch")
+	p.Applied("/c/shell/_02_beta/x/cases/x.sh", "$TESTKIT_PATCHES/shell/_02_beta~x.patch")
+	p.Applied("/c/shell/_01_alpha/y/cases/y.sh", "$TESTKIT_PATCHES/shell/_01_alpha~y.patch")
 	if err := p.Report(dir); err != nil {
 		t.Fatal(err)
 	}
@@ -191,13 +191,13 @@ func TestTheRunRecordsWhatItActuallyPatched(t *testing.T) {
 		t.Fatal(err)
 	}
 	text := string(b)
-	for _, want := range []string{"_08_shard/x/cases/x.sh", "_06_issues~y.patch", "verdicts are about the patched case"} {
+	for _, want := range []string{"_02_beta/x/cases/x.sh", "_01_alpha~y.patch", "verdicts are about the patched case"} {
 		if !strings.Contains(text, want) {
 			t.Errorf("the record should carry %q:\n%s", want, text)
 		}
 	}
 	// Sorted, so two runs of the same corpus produce a file that diffs cleanly.
-	if strings.Index(text, "_06_issues/y") > strings.Index(text, "_08_shard/x") {
+	if strings.Index(text, "_01_alpha/y") > strings.Index(text, "_02_beta/x") {
 		t.Error("the record should be sorted")
 	}
 }

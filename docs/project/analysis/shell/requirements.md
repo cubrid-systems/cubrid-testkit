@@ -92,7 +92,7 @@ java com.navercorp.cubridqa.shell.service.Server
 상세는 `io-contract.md`.
 
 - **CUBRID 설치**: 원격 + 로컬 모두 (UNITTEST 는 로컬에 cubrid 필요)
-- **testcases 레포**: cubrid-testcases-private-ex/shell (3,658 .sh + 3,090 .answer + 다중 보조), cubrid-testcases-private/HA/shell (482 .sh), shell_heavy/shell_perf/shell_ext (각 변형)
+- **testcases 레포**: cubrid-testcases-private-ex/shell (3,658 .sh + 3,090 .answer + 다중 보조), cubrid-testcases-private/HA/shell (482 .sh), shell_heavy/shell_ext 등 (각 변형)
 - **CTP/shell/init_path/**: init.sh + shell_utils.sh + ha_*.sh + commonforjdbc.jar + commonforc/ + ccidb.sql + Windows 레지스트리 헬퍼 (HA.properties, *.bat) — deploy 가 원격으로 복사
 - **공통 인프라**: CTP/common (CommonUtils, ConfigParameterConstants, Constants, LocalInvoker, Log, MailSender, MakeFile)
 - **환경 변수**: $CTP_HOME, $JAVA_HOME, $JAVA_HOME_<VERSION> (multi-jdk), $CUBRID, $init_path, $TEST_BIG_SPACE, $TEST_TYPE, $TEST_CATEGORY, $CUBRID_CHARSET, $EXCLUDED_CORES_BY_ASSERT_LINE
@@ -116,5 +116,5 @@ ADR 후보:
 - RMI 서비스 모드 — 1차 대체에서 제외할지 (ADR-004)
 - TestCaseSVN 폐기 (현 시점 사용 여부 확인)
 - shell.local/<TEST_TYPE>.sh 의 EEOOKK 마샬링 — 깨끗한 IPC 로 교체
-- RQG / shell_ext / shell_heavy / shell_perf / longcase 의 *suite 변형* 표현 (medium ↔ sql 패턴 차용)
+- RQG / shell_ext / shell_heavy / longcase 의 *suite 변형* 표현 (medium ↔ sql 패턴 차용)
 - shell.common.* 추출 — 4 모듈 공통 인프라 (ADR-004)

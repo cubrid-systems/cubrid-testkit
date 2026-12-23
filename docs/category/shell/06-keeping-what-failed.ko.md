@@ -110,7 +110,7 @@ core 파일은 예외다: 크고, 스택 트레이스가 필요로 하는 유일
 $CTP_HOME/result/<category>/
   current_runtime_logs/       ← 동결. 건드리지 않는다
   case-logs/                  ← 이 러너 자신의 것, patched.txt 처럼
-    _06_issues/_14_1h/bug_a/cases/
+    my_family/my_case/cases/
       server/                 ← 티어 1: log/server/*
       pl/                     ← 티어 1
       *.err                   ← 티어 1: log/*.err, cubrid_utility.log

@@ -42,8 +42,8 @@ result_file_full_name=${test_case_dir%/cases*}/cases/${case_name}.result
 <scenario>/**/<name>/cases/<name>.sh
 ```
 
-`cases/` 아래의 다른 모든 `*.sh` 는 헬퍼다. 이것이 `PrintInfo.sh`, `common.sh`, `build.sh` 가
-테스트로 실행되지 않게 하는 장치다.
+`cases/` 아래의 다른 모든 `*.sh` 는 헬퍼다. 이것이 위의 `helper.sh` 가 테스트로 실행되지 않게
+하는 장치다.
 
 **런이 읽을 수 없는 디렉터리는 건너뛰고, 이름을 댄다.** root 로 돈 런은 케이스의 `cases/` 아래에
 데이터베이스와 로그를 `root:root 700` 으로 남기고, 런의 uid 는 거기 들어갈 수 없다. 발견 단계는

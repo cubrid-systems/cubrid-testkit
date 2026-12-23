@@ -509,7 +509,7 @@ func TestARefusedResetIsReportedAndNotSwallowed(t *testing.T) {
 // the snapshot is taken before the registry exists, every case starts without
 // one -- and a case that asks the engine about an unknown database gets
 // "Could not obtain write access to database file .../databases.txt" instead of
-// "Database is unknown". Measured on _06_issues/_14_1h/bug_bts_10639, which
+// "Database is unknown". Measured on one case, which
 // passed while the registry lived outside the install and failed the moment it
 // moved to where CUBRID and CTP both put it.
 func TestTheSnapshotHasARegistryToRestore(t *testing.T) {

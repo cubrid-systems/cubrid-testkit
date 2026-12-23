@@ -22,7 +22,7 @@ import (
 // rather than asking the shell to report, and the two cannot disagree.
 //
 // It is worth watching because the cache is not obviously a win. Measured on
-// _01_utility: it makes the median case 0.1 s faster and costs 78 s over the
+// one family: it makes the median case 0.1 s faster and costs 78 s over the
 // arm, because twelve volume-manipulating cases got 20 to 75 seconds slower --
 // the origin path is embedded in the binary volumes and only the two text files
 // are rewritten. A panel that shows the store filling up while the run gets

@@ -328,7 +328,7 @@ case_mb=$(( 195 + logvol_mb ))
 # that peaked at 6,026. What a slot holds is whatever case it drew, and the cases
 # do not resemble each other: at log_volume_size=20M the typical case database
 # measured 215 MB and the largest directory measured 1,078
-# (_18_unloaddb/itrack_10010, which creates two of them), a factor of five.
+# (a case that creates two of them), a factor of five.
 #
 # So the ceiling rests on the worst case a slot can draw. Sized that way it comes
 # out conservative -- 8 x 1,078 is 8.6 GB against the 6,026 that was measured --
@@ -375,7 +375,7 @@ kv "this disk, now" "$disk_note"
 say "  That bound is the syncs, not the disk's bandwidth, and there is now a way"
 say "  round it: scenario_disk=on gives each slot an overlay of the corpus, and"
 say "  TESTKIT_SLOT_VOLATILE=1 makes the syncs on it return at once. Measured on"
-say "  _01_utility at eight slots: 1,426 s becomes 540, and two thirds of the"
+say "  217 cases at eight slots: 1,426 s becomes 540, and two thirds of the"
 say "  188 GB never reaches the disk (evidence/parallel-shell.md §5). How many"
 say "  slots that allows has not been measured."
 

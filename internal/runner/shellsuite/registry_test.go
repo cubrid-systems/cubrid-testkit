@@ -15,8 +15,8 @@ func TestAnInheritedRegistryIsReported(t *testing.T) {
 	scenario := t.TempDir()
 	body := strings.Join([]string{
 		"#db-name\tvol-path",
-		"db14907\t\t" + filepath.Join(scenario, "_06_issues", "cases") + "\tlocalhost",
-		"bug606\t\t/somewhere/else/_01_sqlx/cases\tlocalhost",
+		"dbone\t\t" + filepath.Join(scenario, "_01_alpha", "cases") + "\tlocalhost",
+		"dbtwo\t\t/somewhere/else/_02_beta/cases\tlocalhost",
 		"qadb\t\t/older/still/cases\tlocalhost",
 		"",
 	}, "\n")
@@ -30,10 +30,10 @@ func TestAnInheritedRegistryIsReported(t *testing.T) {
 		t.Fatalf("reported %d entries, want 2 (the two outside the scenario): %v", len(got), got)
 	}
 	joined := strings.Join(got, " ")
-	if !strings.Contains(joined, "bug606") || !strings.Contains(joined, "qadb") {
+	if !strings.Contains(joined, "dbtwo") || !strings.Contains(joined, "qadb") {
 		t.Errorf("the two stale entries should be named: %v", got)
 	}
-	if strings.Contains(joined, "db14907") {
+	if strings.Contains(joined, "dbone") {
 		t.Error("a database inside this run's scenario is this run's, not an inheritance")
 	}
 }
@@ -53,12 +53,12 @@ func TestNoRegistryIsNotAComplaint(t *testing.T) {
 // whose files are gone and the next case that walks it fails.
 func TestPruningTheRegistryDropsOnlyTheReclaimedDirectory(t *testing.T) {
 	reg := t.TempDir()
-	dir := "/corpus/shell/_39_fig_cake/cbrd_25452/cases"
+	dir := "/corpus/shell/_01_alpha/case_a/cases"
 	body := strings.Join([]string{
 		"#db-name\tvol-path",
-		"db25452\t\t" + dir + "/db25452\tlocalhost\t" + dir + "/db25452",
-		"db14907\t\t" + dir + "\tlocalhost\t" + dir,
-		"keepme\t\t/corpus/shell/_06_issues/other/cases\tlocalhost",
+		"dbtwo\t\t" + dir + "/dbtwo\tlocalhost\t" + dir + "/dbtwo",
+		"dbone\t\t" + dir + "\tlocalhost\t" + dir,
+		"keepme\t\t/corpus/shell/_02_beta/other/cases\tlocalhost",
 		// A path that merely starts with the same characters is a different
 		// directory, and must survive.
 		"neighbour\t\t" + dir + "_backup\tlocalhost",
@@ -80,7 +80,7 @@ func TestPruningTheRegistryDropsOnlyTheReclaimedDirectory(t *testing.T) {
 		t.Fatal(err)
 	}
 	text := string(got)
-	for _, gone := range []string{"db25452", "db14907"} {
+	for _, gone := range []string{"dbtwo", "dbone"} {
 		if strings.Contains(text, gone) {
 			t.Errorf("%s was under the reclaimed directory and should be gone:\n%s", gone, text)
 		}

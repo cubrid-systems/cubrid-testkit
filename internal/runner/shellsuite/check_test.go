@@ -65,8 +65,8 @@ func TestDos2unixIsNotRequired(t *testing.T) {
 //
 // It earns its place by how it fails rather than by how often it is used. A
 // machine without expect does not stop: the case runs, the .exp script does not,
-// and the case greps a log that was never written. bug_bts_6159 and bug_bts_8456
-// both end at `cnt=0` that way, and a plain NOK is what the operator sees --
+// and the case greps a log that was never written. Two were seen to end that way,
+// with a count of zero, and a plain NOK is what the operator sees --
 // indistinguishable from a wrong answer. One line at the start of the run is the
 // whole point of this list.
 func TestExpectIsRequired(t *testing.T) {

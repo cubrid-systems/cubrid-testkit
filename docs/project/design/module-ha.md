@@ -59,7 +59,7 @@ is about how rarely it is used.
 
 ### 2-2. The oracle is the pair, and it is good
 
-A representative case (`_22_ha/bug_xdbms3769`): write on the master, read the same rows from both
+A representative case: write on the master, read the same rows from both
 nodes into two files, `compare_result_between_files`. 169 of 373 cases call
 `compare_result_between_files`; 313 read through `csql`. There is no answer file to re-record when
 the engine's formatting changes, and no expected output to go stale — the comparison is between two
@@ -100,7 +100,7 @@ invented; the corpus simply did not converge on what it already had.
 
 ### 2-4. One corpus defect worth naming
 
-`_22_ha/bug_xdbms3769` calls `wirte_nok` where it means `write_nok`. The branch that reports a
+The representative case of §2-2 misspells `write_nok` in one place. The branch that reports a
 failure is a typo, so that comparison can only ever pass. One case of 373, found by counting every
 spelling of the two verdict helpers — but it is the kind of defect an answer-file corpus would have
 surfaced and this one cannot, because nothing checks that a case is capable of failing.
@@ -131,9 +131,8 @@ believes its peer is gone, which is where split brain lives.
 | `fail_counter` | **0** |
 
 The one appearance of `to_be_active` anywhere in the tree is inside a recorded `hb status` dump —
-`_12_bts_issue/bug_bts_8896/cases/status1.answer` holds the line
-`Server hatestdb (pid , state registered_and_to_be_active)`. The state is in the corpus by accident,
-as a byte in a snapshot. Nothing waits for it, asserts on it, or times it.
+one case's answer file holds a server in state `registered_and_to_be_active`. The state is in the
+corpus by accident, as a byte in a snapshot. Nothing waits for it, asserts on it, or times it.
 
 `to_be_active` is not a corner case. The field's own tracker records a failover stopping there **for
 hours** (`cluster-sandbox` `requirements/02-ha-role-transition-field-evidence.md`). The corpus has
@@ -245,16 +244,15 @@ something against itself. It runs no case and needs no engine.
 | misspelt verdict call | **1** | **7** |
 | self-comparison | 0 | **3** |
 
-Every one was read back against the source. The typos are all the same shape — `wirte_nok`,
-`write_no`, `test_exec_commanr`, `compare_result_between_file` — and all but one sit in the `else`
+Every one was read back against the source. The typos are all the same shape — a letter dropped,
+swapped or mistyped in the name of a helper — and all but one sit in the `else`
 branch of an `if`, which is to say **in the only line that would have reported the failure**. The
-three self-comparisons are `plan.result` against `plan.result`, `group_concat_max_len.result`
-against itself where its four sibling lines each compare a result against an answer, and
-`test.answer` against `test.answer` in a case whose own comment says *"this result is not same as
-the previous one. We expect they are same."*
+three self-comparisons are one result against itself, another against itself where its sibling lines
+each compare a result against an answer, and an answer against itself in a case whose own comment
+says it expects two results to be the same.
 
 The check earned its keep during development too: its first version matched identifiers anywhere and
-reported `db_stats=` (an assignment) and `exec_csql.exp` (a filename). Both are regression tests now.
+reported an assignment and a filename, each one letter from a helper's name. Both are regression tests now.
 Reporting a typo is an accusation, so that rule reads command position only and under-approximates;
 *can this case fail* over-approximates, because the safe direction is opposite for each.
 

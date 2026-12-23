@@ -191,9 +191,9 @@ func mustModuleRoot(t *testing.T) string {
 }
 
 // $USER said the outside user while every process in the namespace ran as root, so every
-// `ps -u $USER` in the corpus silently matched nothing -- including the one in
-// _37_cubrid/_02_server, which printed "cubrid server start: success" and then
-// "DB testdb can't start!" on the next line.
+// `ps -u $USER` in the corpus silently matched nothing -- including the one in a
+// case that printed "cubrid server start: success" and reported on the next line
+// that the server had not started.
 func TestInsideSaysWhoTheProcessesActuallyAre(t *testing.T) {
 	got := inside([]string{"PATH=/bin", "USER=qa", "HOME=/home/qa", "LOGNAME=qa"})
 	var user, logname, home int

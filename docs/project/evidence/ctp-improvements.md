@@ -110,12 +110,12 @@ The shipped default is 512M, and `shell_ci.conf` does not change it. Measured on
 the full corpus, mid-run:
 
 ```
-9091 MB  _06_issues/_11_1h/bug_bts_4823/cases     ← 251 volume files
-1624 MB  _06_issues/_11_1h/bug_bts_3680_2/cases
- 987 MB  _06_issues/_11_2h/bug_bts_5639/cases
+9091 MB  the largest case directory     ← 251 volume files
+1624 MB  the second
+ 987 MB  the third
 ```
 
-`bug_4823_x001` is exactly 536,870,912 bytes. The case creates 251 of them,
+Each of the 251 files is exactly 536,870,912 bytes. The case has that many
 because every volume it extends into is created at `db_volume_size`. One case
 writes nine gigabytes of a corpus whose entire git tree is 1.4 GB.
 
@@ -128,14 +128,12 @@ runner it took a family's wall clock from 407 s to 391 and its peak memory from
 they assume a fresh database has exactly one data volume, which stops being true
 when 20M is too small for the catalog and `createdb` adds `_x001` itself.
 
-- `_07_addvoldb/itrack_10005` asserts the volume it added is `_x001`; it becomes
-  `_x002`.
-- `_09_renamedb/bug_xdbms265` writes a `renamedb` control file naming volume 0
-  only, and `renamedb` then refuses.
+- One asserts the number of the volume it added, which becomes one higher.
+- One gives a utility a control file naming volume 0 only, and the utility then
+  refuses.
 
 Both are cases that need updating rather than engine defects, and both are
-one-case fixes. The third, `_27_emergency_patch_logdb/bug_xdbms278`, did not
-reproduce in isolation.
+one-case fixes. The third did not reproduce in isolation.
 
 | Cost | one line in `shell_ci.conf`, after two cases are fixed |
 | Risk | measurable — run it with `BRANCH_TESTTOOLS` and diff the verdicts |
@@ -161,15 +159,15 @@ Measured on this machine, same source, same library, same compiler, only the
 order changed:
 
 ```
-$ gcc -g -I$CUBRID/include -L$CUBRID/lib -lcascci -o lb1 cci_loadbalance1.c   # CTP's order
-/usr/bin/ld: cci_loadbalance1.c:37: undefined reference to `cci_connect'
+$ gcc -g -I$CUBRID/include -L$CUBRID/lib -lcascci -o c1 client.c      # CTP's order
+/usr/bin/ld: client.c: undefined reference to `cci_connect'
 collect2: error: ld returned 1 exit status
 
-$ gcc -g -I$CUBRID/include -o lb2 cci_loadbalance1.c -L$CUBRID/lib -lcascci    # source first
-$                                                                             # links
+$ gcc -g -I$CUBRID/include -o c2 client.c -L$CUBRID/lib -lcascci       # source first
+$                                                                     # links
 
-$ gcc -Wl,--no-as-needed -g -I... -lcascci -o lb3 cci_loadbalance1.c          # CTP's order again
-$                                                                             # links
+$ gcc -Wl,--no-as-needed -g -I... -lcascci -o c3 client.c             # CTP's order again
+$                                                                     # links
 ```
 
 The third line is the point: the compiler and the library are fine, and the CI
@@ -190,18 +188,14 @@ on how many it can reach.
 
 ## D. A Linux run calls `taskkill`
 
-`shell/_01_utility/_37_cubrid/_01_service/cases/_01_service.sh:9`
-
-```sh
-cub_commdb -A
-taskkill /F /IM cub*
-```
+One case calls Windows' `taskkill` to clear the machine before it starts the
+service.
 
 Unguarded, so it runs on Linux, where it is `command not found`. The case's
 intent — a clean slate before `cubrid service start` — is therefore **not
 achieved on Linux at all**, and the case goes on to assert that the service
-started cleanly. Every other OS-specific branch in the same file is guarded with
-`if [ "$OS" != "Linux" ]`.
+started cleanly. Every other OS-specific branch in the same file is guarded by a
+check of the OS.
 
 | Cost | one `if` in the testcases repository |
 | Risk | the case starts doing on Linux what it has always claimed to do |
@@ -214,27 +208,24 @@ started cleanly. Every other OS-specific branch in the same file is guarded with
 each with a ticket. Two of them say the case is the problem and that nobody has
 looked yet. Both now have a specific answer.
 
-**`_16_restoredb/itrack_10001`** — CBRD-21637, *"need invertigae the test points
-and update the case"*:
+**The first** creates a table whose `CHAR` columns are longer than the engine now
+allows:
 
-```sh
-csql -S qadb -c "create class x(name char(10000), age char(10000), w char(1000))"
+```
 ERROR: Maximum byte string length is 2048 bytes.
 ```
 
-The class is never created, so the JDBC loader then fails with
-`Unknown class "dba.x"` and all fifteen restore checks fail behind it. The case
-predates the limit; `char(2000)` is within it.
+The table is never created, so the loader then fails on an unknown class and
+every check behind it fails. The case predates the limit; shorter columns are
+within it.
 
-**`_38_csql/csql2`** — CBRD-23602. It compares
-`select ... from db_class ... where rownum < 10` against an answer file last
-touched **2016-03-24**, and the query has no `ORDER BY`. The engine now returns
-the `INFORMATION_SCHEMA` views where the answer expects the `DBA` ones. The
-answer file is stale by ten years; the query is also malformed (two `where`
-clauses).
+**The second** compares a catalog query against an answer file nobody has touched
+in **ten years**, and the query has no `ORDER BY`. The engine now returns the
+`INFORMATION_SCHEMA` views where the answer expects the `DBA` ones. The answer
+file is stale; the query is also malformed.
 
-**`_16_restoredb/cbrd_24892`** — CBRD-25050. Still open here: it takes 381 s and
-fails, and no cause was established.
+**The third** is still open here: it takes 381 s and fails, and no cause was
+established.
 
 | Cost | one line each for the first two |
 | Gain | two entries leave the exclusion list |
@@ -254,10 +245,10 @@ while (try_count++ < 10 && m_state != SERVER_MONITOR_STATE_RUNNING);
 
 Eleven attempts over ten one-second polls each — about 110 seconds before a
 server that cannot find its JVM stops looking. Two cases exercise this
-deliberately (`_03_start_server/itrack_10003` and `itrack_10004`), and they take
-115 s and 124 s, repeatable to within 1% across three independent runs. That is
-**240 seconds of a 3,189 case-second family spent waiting**, and the source
-already carries `// TODO: parameterize this` above the constant.
+deliberately, and they take 115 s and 124 s, repeatable to within 1% across
+three independent runs. That is **240 seconds of a 3,189 case-second family
+spent waiting**, and the source already carries `// TODO: parameterize this`
+above the constant.
 
 This is the engine rather than CTP, and it is a product question before it is a
 test one: a server that cannot find its JVM will not find it by retrying eleven
@@ -282,7 +273,7 @@ being given one.
 Two ways forward, and they are not exclusive. CTP can be given several `env.*`
 entries and the nodes to go with them — the image already has a `node` mode for
 exactly that. Or the machine-level parallelism this project is building can take
-it: 217 cases of `_01_utility` go from 2,932 s on one slot to 391 s on eight, on
+it: one family of 217 cases goes from 2,932 s on one slot to 391 s on eight, on
 one machine, with the verdicts identical case for case.
 
 ---

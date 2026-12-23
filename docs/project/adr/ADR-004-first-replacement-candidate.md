@@ -92,7 +92,7 @@ M0 분석을 통해 *4개의 자연스러운 후보*가 식별되었다 (case-fo
 **Pros**
 - ⭐⭐⭐⭐ **strangler-fig 의 정통 패턴**. 모듈 경계가 명확하므로 회귀 동등성 단위가 깔끔.
 - shell.common.* 가 자동 흡수되므로 ha_repl/cdc_repl 도 동시에 대체 *후보*가 됨.
-- shell-format 케이스가 다중 suite (shell, shell_ext, shell_heavy, shell_perf, longcase, HA) 에서 사용되므로 1차 대체의 *영향 범위가 가장 큼*.
+- shell-format 케이스가 다중 suite (shell, shell_ext, shell_heavy, longcase, HA) 에서 사용되므로 1차 대체의 *영향 범위가 가장 큼*.
 
 **Cons**
 - ⚠️ **isolation 의 native C ctltool 동반 처리** — 새 시스템이 ctltool 파서를 *흡수* (FFI / 재작성) 또는 *외부 subprocess 로 호출* 결정 필요.
@@ -233,7 +233,7 @@ M0 분석을 통해 *4개의 자연스러운 후보*가 식별되었다 (case-fo
 
 1. **모듈 경계가 명확하다** — 주 진입점은 `shell.main.Main.exec(conf)` 이고, 같은 jar 를 공유하는 부수 진입점이 `GeneralLocalTest`(unittest) · `JdbcLocalTest`(jdbc) · `RunShellMain`(run_shell.sh) 3개다 (`cli-tree.md` 부록 A). 외부 표면은 `external-surface-freeze.md` 가 캡처한다.
 2. **`shell.common.*` 를 자동으로 흡수한다** — M0 이 발견한 *4 모듈(shell + isolation + ha_repl + cdc_repl)의 진짜 공통 인프라*. shell 을 옮기면 원격 실행 레이어가 Go 로 넘어오고, 후속 3 모듈의 대체 비용이 크게 떨어진다.
-3. **영향 범위가 가장 넓다** — shell-format 케이스가 가장 광범위(shell + HA + RQG + shell_ext + shell_heavy + longcase, `case-formats.md`). `manually` 는 *자동화 대상이 아닌 인간 케이스*라 제외.
+3. **영향 범위가 가장 넓다** — shell-format 케이스가 가장 광범위(shell + HA + RQG + shell_ext + shell_heavy + longcase, `case-formats.md`). 수동 절차 문서는 *자동화 대상이 아닌 인간 케이스*라 제외.
 4. **분량이 적정하다** — ≈5000 LoC. 1인 6-12개월 안에서 Phase 3 Exit 도달 가능.
 5. **`unittest` 와 `jdbc` 가 같은 jar 를 공유한다** — `GeneralLocalTest`(unittest) 와 `JdbcLocalTest`(jdbc) 가 함께 넘어오므로 task 3개를 한 번에 얻는다. ⚠️ `jdbc` 는 **의도한 이득이자 예상 못한 범위 증가** — `cli-tree.md` 부록 A T4 에서 뒤늦게 식별되었다.
 6. **축 분리의 이득이 여기서 가장 크다** — `run_shell.sh` 의 축 O 옵션 5개를 제외하면 `cubridqa-scheduler.jar` 의존이 끊긴다 (`migration-exclusions.md` §1-2).

@@ -174,7 +174,7 @@ const sunPathMax = 108
 // because staying under $CUBRID keeps the cases' own normalisation working:
 // several compare output holding a socket path against an answer that says
 // "${CUBRID}/...", and a path outside $CUBRID is a path their sed does not
-// rewrite. Observed on _08_shard/_13_shard_command, whose answer expects
+// rewrite. Observed on one case, whose answer expects
 // ${CUBRID}/var/CUBRID_SOCK and got /var/tmp/tk<pid>/slot1.
 //
 // Not $CUBRID/var/CUBRID_SOCK, which is what the engine itself picks when
@@ -184,8 +184,8 @@ const sunPathMax = 108
 // `rm -rf ${CUBRID}/var/*`, so a socket directory there is gone after the first
 // case, the master cannot create its socket, and a two-case run went from 26
 // seconds to 426 with both cases failing and no shard output at all. The reset
-// leaves $CUBRID/tmp alone. So _13_shard_command and _06_issues/_24_1h/cbrd_25076,
-// which assert the engine's default location, cannot be satisfied here.
+// leaves $CUBRID/tmp alone. So that case and one other, which
+// assert the engine's default location, cannot be satisfied here.
 //
 // /var/tmp is the fallback and not the default. It exists because sun_path is
 // 108 bytes: an install deep enough produces a socket path the kernel cannot

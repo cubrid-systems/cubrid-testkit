@@ -321,7 +321,7 @@ func (s *Shell) Run(ctx context.Context, req runner.Request) error {
 	//
 	// This used to start at two, and one worker ran on the bare machine. That
 	// made a serial run *less* isolated than a parallel one, which is backwards
-	// and it cost a measurement: three _01_sqlx cases were recorded at 182, 183
+	// and it cost a measurement: three cases were recorded at 182, 183
 	// and 183 seconds in a serial arm and are 8.8, 12.4 and 38.4 on develop.
 	// With no network namespace the run shared port 1523 with leftover masters
 	// and another session's server, and three cases at almost exactly the same
@@ -1069,7 +1069,7 @@ type channelPair struct {
 //
 // With lanes off every slot is in the same one, named for where the run's
 // writes go, which is the honest reading of what it is doing. Two runs that
-// differ only in volatile differ by a factor of 2.6 on _01_utility, so a page
+// differ only in volatile differ by a factor of 2.6 on one family, so a page
 // that calls both of them "disk" cannot be used to tell which is on the screen.
 // A tmpfs upper never waited for a sync, so volatile says nothing about it.
 func laneName(lane dispatch.Lane, inMemory bool) string {

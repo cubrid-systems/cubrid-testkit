@@ -30,9 +30,8 @@ import (
 //
 // Sampled on a running arm at case 112 of 217, the upper layer held 4,730 MB.
 // At case 216 it held 817 -- so it is not accumulation, and the first reading of
-// it as accumulation was wrong. Of that 817, two directories held 813:
-// _17_loaddb/_enhance_1002 at 531 MB and _19_loaddb_parameter/bigdata_alltype_test
-// at 282. The other 215 directories held under a megabyte each. Subtracting
+// it as accumulation was wrong. Of that 817, two directories held 813: 531 MB in
+// one and 282 in the other. The remaining 215 held under a megabyte each. Subtracting
 // gives 3,917 MB in flight across eight slots at case 112, which is the sum of
 // the eight largest case databases to within 2%: six of the eight slots were
 // holding a 512 MB database at the same time.

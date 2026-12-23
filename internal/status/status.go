@@ -121,7 +121,7 @@ type Board struct {
 	// histSecs is the same buckets weighted by time rather than by count, and
 	// the two together are the lane decision. Counting cases says the corpus is
 	// mostly short cases; counting seconds says a handful of long ones own the
-	// run -- over _01_utility the 17 cases longer than 30 seconds are 8% of the
+	// run -- over one family the 17 cases longer than 30 seconds are 8% of the
 	// cases and 41% of the case-seconds. A lane split is a threshold on this
 	// panel, and without the second series the panel cannot show where to put
 	// it.
@@ -511,17 +511,17 @@ func bucketOf(secs int) int {
 // familyOf is the corpus's own grouping: the leading path segments named the way
 // the families are, _NN_something.
 //
-// All of them, not the first. The corpus nests two deep in places -- _06_issues
-// holds _10_2h, _11_1h, _11_2h and twenty more -- and _06_issues is half of
+// All of them, not the first. The corpus nests two deep in places -- one family
+// holds more than twenty sub-families -- and that family is half of
 // everything, so grouping by the first segment produced one row covering half
 // the run and said nothing about where inside it the time went. Ninety-nine
 // groups is a longer table and a useful one; the panel is sorted slowest-first,
 // so the rows that matter are at the top.
 //
 // Consecutive from the start, which is what stops it descending into a case: in
-// _06_issues/_14_1h/bug_bts_13649/_01_show_log_header/_01_basic_log the last two
+// _01_alpha/_02_beta/case_a/_01_first/_01_inner the last two
 // look like families and are directories inside one case, and the run stops at
-// bug_bts_13649 because that segment does not match.
+// case_a because that segment does not match.
 func familyOf(path string) string {
 	parts := strings.Split(path, "/")
 	first := -1

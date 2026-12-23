@@ -6,6 +6,7 @@ import (
 	"slices"
 	"strings"
 
+	"github.com/cubrid-systems/cubrid-testkit/internal/conf"
 	"github.com/cubrid-systems/cubrid-testkit/internal/exec"
 )
 
@@ -86,16 +87,35 @@ func findAll(dir string) string {
 	return fmt.Sprintf("find %s -name \"*.sh\" -type f -print", dir)
 }
 
+// The values of case_order, the order a run hands its cases out in.
+const (
+	orderSorted    = "sorted"
+	orderDirectory = "directory"
+)
+
+// caseOrder reads case_order. Empty means the configuration does not say: the
+// list is sorted, and case_plan may order it. A value that is set is the order,
+// and case_plan does not change it.
+func caseOrder(cfg *conf.Config) (string, error) {
+	switch v := strings.ToLower(strings.TrimSpace(cfg.GetOr("case_order", ""))); v {
+	case "", orderSorted, orderDirectory:
+		return v, nil
+	default:
+		return "", fmt.Errorf("case_order=%s is not an order; it is %s or %s", v, orderSorted, orderDirectory)
+	}
+}
+
 // Discover lists the cases under workspace, on whichever machine ch reaches.
 //
-// The order is find's order, which is readdir order, which is not reproducible:
-// three consecutive runs over the same tree give three different orders. CTP
-// dispatched in exactly that order, so dispatch_tc_ALL.txt was never byte-stable
-// across runs of CTP itself. We sort instead -- the set is the contract, the order
-// was never one, and a sorted list makes two runs comparable.
+// find's order is readdir order, and CTP dispatched in exactly that order. It
+// belongs to one copy of the tree on one file system: the same on every run over
+// that copy, and another one for another copy. We sort -- the set is the
+// contract, and a sorted list makes runs over two copies comparable -- unless
+// order is orderDirectory, which keeps find's, for a run that is compared with
+// CTP's over the same copy.
 //
-// docs/project/evidence/spec-corrections.md 11.
-func Discover(ctx context.Context, ch exec.Channel, workspace string) ([]string, error) {
+// docs/project/evidence/spec-corrections.md, "Where CTP does not agree with itself".
+func Discover(ctx context.Context, ch exec.Channel, workspace, order string) ([]string, error) {
 	// find exits 1 when it could not read a directory, and still lists what it
 	// could read. That is not a reason to stop the run: CTP never read the
 	// status, and what cannot be read is usually something a run as root left
@@ -124,7 +144,9 @@ func Discover(ctx context.Context, ch exec.Channel, workspace string) ([]string,
 		}
 		cases = append(cases, line)
 	}
-	slices.Sort(cases)
+	if order != orderDirectory {
+		slices.Sort(cases)
+	}
 	return cases, nil
 }
 

@@ -94,6 +94,9 @@ func (s *Shell) Validate(req runner.Request) error {
 			"(docs/project/concept/migration-exclusions.md). Update the corpus separately, then run with " +
 			"testcase_update_yn=no")
 	}
+	if _, err := caseOrder(cfg); err != nil {
+		return quit("%v", err)
+	}
 	return nil
 }
 
@@ -442,7 +445,11 @@ func (s *Shell) Run(ctx context.Context, req runner.Request) error {
 
 	// ---- case list -------------------------------------------------------
 	fmt.Println("============= FETCH TEST CASES ==================")
-	cases, macroSkipped, tempSkipped, err := s.caseList(ctx, worker, sink, cfg, workspace, continueMode)
+	order, err := caseOrder(cfg)
+	if err != nil {
+		return quit("%v", err)
+	}
+	cases, macroSkipped, tempSkipped, err := s.caseList(ctx, worker, sink, cfg, workspace, order, continueMode)
 	if err != nil {
 		return quit("%v", err)
 	}
@@ -472,10 +479,21 @@ func (s *Shell) Run(ctx context.Context, req runner.Request) error {
 	// Longest case first, from what a previous run on this machine measured.
 	// Off unless case_plan names a file, because it changes the order cases are
 	// handed out in -- and a run that did not ask for that keeps the corpus
-	// order it has always had.
+	// order it has always had. A run that names its order in case_order keeps
+	// that one; its plan is still read for the estimates and still written.
+	handedOut := order
+	switch {
+	case continueMode:
+		handedOut = "as the interrupted run listed them"
+	case order == "":
+		handedOut = orderSorted
+	}
 	if planPath != "" {
-		if len(known) > 0 {
+		if order != "" {
+			fmt.Printf("[INFO] case_order=%s is set, so %s does not order the cases\n", order, planPath)
+		} else if len(known) > 0 {
 			cases = plan.Order(cases, known)
+			handedOut = "longest first, from case_plan"
 			fmt.Printf("[INFO] cases ordered longest-first from %s (%d of %d measured)\n",
 				planPath, len(known), len(cases))
 		} else {
@@ -599,7 +617,7 @@ func (s *Shell) Run(ctx context.Context, req runner.Request) error {
 		// What the run was told to do, which the verdicts do not say and which
 		// changes what they mean: an engine default that is not the engine's, and
 		// switches that decide how faithful the run is.
-		board.Setup(describeSetup(cfg, slots, ramMB, slowSecs, slowMB, planPath, sizePath))
+		board.Setup(describeSetup(cfg, slots, ramMB, slowSecs, slowMB, handedOut, planPath, sizePath))
 		// The template cache is CTP's, turned on with an environment variable and
 		// keeping its own store, so the page reads that store rather than asking
 		// the shell to report. Off unless the run asked for a cache, and then the
@@ -869,14 +887,14 @@ func (s *Shell) prepareWorkspace(ctx context.Context, ch exec.Channel, cfg *conf
 // caseList produces the cases to run, either by discovery or, when resuming, by
 // subtracting what previous workers finished.
 func (s *Shell) caseList(ctx context.Context, ch exec.Channel, sink *result.Sink, cfg *conf.Config,
-	workspace string, continueMode bool) (cases, macroSkipped, tempSkipped []string, err error) {
+	workspace, order string, continueMode bool) (cases, macroSkipped, tempSkipped []string, err error) {
 
 	if continueMode {
 		cases, err = sink.Remaining()
 		return cases, nil, nil, err
 	}
 
-	cases, err = Discover(ctx, ch, workspace)
+	cases, err = Discover(ctx, ch, workspace, order)
 	if err != nil {
 		return nil, nil, nil, err
 	}

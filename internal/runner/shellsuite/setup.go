@@ -19,7 +19,7 @@ import (
 // only how fast it arrives: db_volume_size moves a case's footprint by a factor
 // of twenty-five, and a server that is not waited for turns a timing assumption
 // into a race. Neither is visible in an OK or a NOK.
-func describeSetup(cfg *conf.Config, slots, ramMB, slowSecs, slowMB int, planPath, sizePath string) []status.Setting {
+func describeSetup(cfg *conf.Config, slots, ramMB, slowSecs, slowMB int, order, planPath, sizePath string) []status.Setting {
 	var out []status.Setting
 
 	// The engine, against the configuration it shipped with. cubrid.conf.org is
@@ -56,6 +56,7 @@ func describeSetup(cfg *conf.Config, slots, ramMB, slowSecs, slowMB int, planPat
 		{"testcase_retry_num", cfg.GetOr("testcase_retry_num", "0"), ""},
 		{"lane_slow_secs", secsOrOff(slowSecs), "duration threshold for the disk lane"},
 		{"lane_slow_mb", mbOrOff(slowMB), "footprint threshold for the disk lane"},
+		{"case_order", order, "the order cases are handed out in"},
 		{"case_plan", orOff(planPath), "durations, read and written"},
 		{"case_sizes", orOff(sizePath), "footprints, read and written"},
 		{"testcase_exclude_from_file", orOff(cfg.GetOr("testcase_exclude_from_file", "")), ""},

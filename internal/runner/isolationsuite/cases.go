@@ -45,8 +45,8 @@ func resolveScenario(ctx context.Context, ch exec.Channel, root string) (string,
 // discover lists the cases under the scenario (Dispatch.findAllTestCase).
 //
 // Sorted, which CTP did not do. find's order is readdir's, which differs between
-// two runs over the same tree, so CTP's dispatch_tc_ALL.txt was not comparable
-// even with itself; the set is the contract, as it is for shell
+// two copies of a tree, so CTP's dispatch_tc_ALL.txt was not comparable between
+// two of them; the set is the contract, as it is for shell
 // (spec-corrections.md, "Where CTP does not agree with itself").
 func discover(ctx context.Context, ch exec.Channel, root string) ([]string, error) {
 	res, err := run(ctx, ch, isolationScript("cd ", `find `+root+` -name "*.ctl" -type f -print`))

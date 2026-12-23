@@ -33,10 +33,10 @@ ceremony: equivalence cannot be proven against a system that has already been im
 | | |
 |---|---|
 | Improves on | T: `Dispatch.findAllTestCase` |
-| Today was | `dispatch_tc_ALL.txt` records the case list in `find` order, which is `readdir` order. Three consecutive runs over the same unchanged tree gave three different lists |
+| Today was | `dispatch_tc_ALL.txt` records the case list in `find` order, which is `readdir` order: the file system's, and another one for another copy of the tree |
 | Now | discovery sorts |
 | Evidence | two runs of the same suite produce the same file; `TestDiscoverIsIndependentOfFindOrder` |
-| Why it did not wait | **there was no parity to ship first.** CTP cannot reproduce this file against itself, so F1 was not a grade anything could earn. Recorded as a deviation in `evidence/spec-corrections.md` and masked in ADR-013 |
+| Why it did not wait | **there was no parity to ship first**, or so it was measured: CTP was thought unable to reproduce this file against itself, which holds only between copies of the tree (corrected 2026-12-21). `case_order=directory` now gives CTP's order. Recorded as a deviation in `evidence/spec-corrections.md` and masked in ADR-013 |
 
 ### B-T2. A runner you can hand a container — **blocked**
 

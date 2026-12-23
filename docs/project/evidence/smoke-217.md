@@ -227,8 +227,9 @@ this machine runs other CUBRID work continuously.
 
 The project has already made this argument once. `dispatch_tc_ALL.txt` is not
 graded F1 because *CTP cannot reproduce it against itself*, so no grade was
-available to earn (B-T1, `spec-corrections.md`). The same reasoning reaches case
-verdicts: **a case whose verdict one runner cannot reproduce against itself
+available to earn (B-T1, `spec-corrections.md`). *(Corrected 2026-12-21: over one
+copy of the tree it can. The argument about verdicts does not need it.)* The same
+reasoning reaches case verdicts: **a case whose verdict one runner cannot reproduce against itself
 cannot be evidence that two runners differ.**
 
 So the gate needs a step it does not have. Before the comparison can judge, the

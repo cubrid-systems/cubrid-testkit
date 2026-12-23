@@ -52,6 +52,10 @@ To compare two trees you already have, without running anything:
 ./compare.sh <ctp-result-dir> <testkit-result-dir> [label]
 ```
 
+CTP takes a shard's cases in the order `find` lists them and testkit sorts them,
+so a case can follow a different one on each side. `case_order=directory` in
+`CONF` gives testkit CTP's order; CTP does not read the key.
+
 ## Where the runners run
 
 `in-ns.sh` gives each runner its own PID, IPC, mount and network namespaces,
@@ -126,9 +130,8 @@ relative to the corpus root, which is the `scenario=` the template names — so
 
 **Measure the corpus before judging the runners.** A case whose verdict one
 runner cannot reproduce against itself cannot be evidence that two runners
-differ -- the argument that stopped `dispatch_tc_ALL.txt` from being gradeable,
-moved from a file to a verdict. `selfcheck.sh` runs one runner twice and reports
-what it disagrees with itself about:
+differ. `selfcheck.sh` runs one runner twice and reports what it disagrees with
+itself about:
 
 ```sh
 ./selfcheck.sh "$CORPUS/my_family" /somewhere/out testkit

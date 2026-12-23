@@ -46,7 +46,11 @@ definition of what is frozen and what is not.
    the same unchanged tree produced three different lists. CTP cannot reproduce this file against
    itself, so comparing it byte for byte would only measure the filesystem. Sort both sides; the set
    is the contract. The new runner sorts at discovery, which makes its own reruns identical —
-   a deviation in CTP's favour, recorded in `evidence/spec-corrections.md`
+   a deviation in CTP's favour, recorded in `evidence/spec-corrections.md`.
+   *Corrected 2026-12-21:* the order is the file system's. It is the same on every run over one copy
+   of the tree, CTP's included, and can differ for another copy; the measurement above was most
+   likely not made with GNU find (`evidence/spec-corrections.md`). Sorting both sides stays the rule.
+   A testkit run with `case_order=directory` over the copy CTP ran on lists the cases in CTP's order
 
 7. **dates, wherever they appear** — added 2026-09-06. The rules masked a date only when a time
    followed it, and the weekday form only with a zero-padded day and no meridiem. Two runs an hour
@@ -70,8 +74,7 @@ the runners, **one runner is run twice over the same shard**, and the cases that
 themselves are counted separately -- as one family of the corpus already is (the unstable family,
 below), and for the same reason rather than as a convenience.
 
-This is the argument that removed `dispatch_tc_ALL.txt` from being gradeable, moved from a file to a
-verdict: **a case whose verdict one runner cannot reproduce against itself cannot be evidence that
+The argument is short: **a case whose verdict one runner cannot reproduce against itself cannot be evidence that
 two runners differ.** Skipping the step is not hypothetical. The first 217-case comparison reported
 five disagreements as runner differences; none of them was one.
 

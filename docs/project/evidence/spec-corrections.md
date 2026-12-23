@@ -83,7 +83,7 @@ Two kinds: running the new runner, and running it *beside* CTP on the same cases
 | **The dispatcher prints a banner around every task** — a rule, `TEST STARTED`, `TEST END`, `ELAPSE TIME`. The spec had no dispatcher output at all. The opening rule is printed *before* the task name is resolved, so an unknown task gets a banner and then help | `CTP.java:132-143,192-196` |
 | **unittest's output resembles nothing else** — step headings with a trailing space, a one-based index, `[SUCC]`/`[FAIL]` rather than `[OK]`/`[NOK]`, verdict on the same line as the name. The spec had described unittest's *plug-in contract* and never its output | `GeneralLocalTest.start` |
 | **Two console lines come from a feedback backend.** `Test Category:` and `The Number of Test Cases:` are printed by `FeedbackFile`, to its own file *and* to stdout. Nobody looking for console output would look there | `FeedbackFile.java:134-137` |
-| **`dispatch_tc_ALL.txt` is not reproducible.** It records the case list in `find` order, and `find` order is `readdir` order: three consecutive runs over the same unchanged tree gave three different lists, on two separate quiet trees. CTP cannot reproduce its own dispatch order, so this file was never an F1 surface — and neither is which environment ran which case | `find … \| cmp`, run three times |
+| **`dispatch_tc_ALL.txt` is reproducible only over one copy of the tree.** It records the case list in `find` order, and `find` order is `readdir` order, which the file system decides for each copy. *Corrected 2026-12-21:* this row said that three consecutive runs over the same unchanged tree gave three different lists. GNU find does not do that: six runs over the whole corpus gave one order, and CTP gave every shard of the shell gate that ran more than once the same order each time. `bfs`, which stands in for `find` in some shells, does give a new order on every run, and the first measurement was most likely made with it. Another copy of the tree can come out in another order: unpacked on a second machine, four in five of the shards with more than one case did. So the file is an F1 surface between two runs over one copy and not between copies, and which environment ran which case is not one at all | `/usr/bin/find … \| md5sum`, run six times; CTP's own `dispatch_tc_ALL.txt` across the gate's runs, and against `find` over the same commit on a second machine |
 
 | **Four more result files.** `feedback.log`, `test_status.data`, `current_task_id` and `test-<category>.xml` are written by the feedback backend, which is the default. The last is JUnit XML with a GitHub URL in the `classname` attribute — the one output here that something other than a person reads | `FeedbackFile` |
 | **`test_status.data` is not reproducible.** `Properties.store` stamps the current time into a comment and emits keys in hash order, so the counters file differed on every run for reasons that had nothing to do with the run | `CommonUtils.writeProperties` |
@@ -283,7 +283,7 @@ Each one needs a decision, and the decisions are not all the same:
 
 | | Kept or changed |
 |---|---|
-| `find` order makes `dispatch_tc_ALL.txt` irreproducible across CTP's own runs | **changed** — sorted, so two runs can be compared at all |
+| `find` order makes `dispatch_tc_ALL.txt` differ between copies of the tree | **changed** — sorted, so runs over two copies can be compared. `case_order=directory` keeps CTP's order for a shell run |
 | `lastIndexOf("cases")` disagrees with the discovery rule on names no case currently uses | **changed** — matches the path segment; proven identical on all 3,452 real cases |
 | the emptiness test for engine configuration omits `brokercommon`, so a broker-only configuration — including `MASTER_SHM_ID` — is silently skipped and two instances share a shared-memory segment | **changed** — collisions do not fail, they interfere, and the results look real |
 | `test_status.data` carries a timestamp and hash-ordered keys, so it differs between two identical runs | **changed** — sorted, no timestamp; still readable as Java Properties, which is what a resumed run needs |
@@ -295,7 +295,7 @@ Each one needs a decision, and the decisions are not all the same:
 
 The rule that decides between the two columns is the config-key policy, applied to behaviour rather
 than to keys: **change it when leaving it alone would make someone trust a wrong result; keep it
-otherwise.** A nondeterministic dispatch file, a shared shared-memory segment and a report that
+otherwise.** A dispatch file two copies of one tree disagree about, a shared shared-memory segment and a report that
 silently loses its tail all produce results that look real and are not. A sweep that has never
 swept, a typo nobody reads and an ugly-but-stable build id produce nothing at all.
 
